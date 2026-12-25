@@ -1,5 +1,5 @@
 import {test} from 'node:test';import assert from 'node:assert/strict';
-import {recipes,ingredients} from '../public/recipes.js';import {defaultSettings,parsePackage,normalizeProducts,buildBasket,generatePlan,metrics,validateOffer,inPeriod,packCost,alternatives,isOfferPrice,eligible,SHOPPING_CATEGORY_ORDER} from '../public/planner.js';
+import {recipes,ingredients} from '../public/recipes.js';import {defaultSettings,parsePackage,normalizeProducts,buildBasket,generatePlan,metrics,validateOffer,inPeriod,packCost,alternatives,isOfferPrice,eligible,SHOPPING_CATEGORY_ORDER,recipeFamily,familyPreference,recentMealWeights} from '../public/planner.js';
 const date='2026-12-25',s={...defaultSettings(),date};
 const deal={id:'123',ingredientId:'chicken',product:'KYLLINGEBRYSTFILET',size:500,unit:'g',price:25,from:'2026-12-20',until:'2026-12-26',source:'REMA'};
 test('all recipes refer to valid ingredients and have meaningful quantities',()=>{for(const r of recipes){assert.ok(r.active<=r.total);for(const x of r.items){assert.ok(ingredients[x.id]);assert.ok(x.qty>0);}assert.ok(r.steps.length);}});
@@ -11,12 +11,13 @@ test('manual offer validation',()=>{assert.equal(validateOffer(deal).source,'Man
 test('generates five distinct dinners with pin, time, favourite and exclusion support',()=>{const pref={...s,dinners:5,avoided:['chicken-wraps'],favorite:['tuna-pasta']};const ids=generatePlan(pref,[deal],42,['chicken-rice']);assert.equal(ids.length,5);assert.equal(new Set(ids).size,5);assert.ok(ids.includes('chicken-rice'));assert.ok(!ids.includes('chicken-wraps'));const types=ids.map(id=>recipes.find(r=>r.id===id).type);assert.ok(types.includes('Fish'));assert.ok(types.includes('Vegetarian'));assert.ok(ids.every(id=>{const r=recipes.find(r=>r.id===id);return r.active<=pref.active&&r.total<=pref.total;}));const m=metrics(ids,pref,[deal]);assert.ok(m.total>0);assert.equal(m.total,Math.round(m.basket.reduce((a,b)=>a+b.cost,0)*100)/100);assert.ok(alternatives(ids,ids[0],pref,[deal]).every(r=>!ids.includes(r.id)));});
 test('plan can generate seven dinners, but cannot shrink portions to satisfy budget',()=>{const pref={...s,dinners:7,budget:150,people:6};const ids=generatePlan(pref,[],12);assert.equal(ids.length,7);assert.ok(metrics(ids,pref,[]).total>150);});
 
-test('catalogue has 140 distinct Danish family recipes with practical time estimates',()=>{
-  assert.equal(recipes.length,140);
-  assert.equal(new Set(recipes.map(r=>r.id)).size,140);
-  assert.equal(new Set(recipes.map(r=>r.name)).size,140);
+test('catalogue has 235 unique Danish recipe options with practical time estimates',()=>{
+  assert.equal(recipes.length,235);
+  assert.equal(new Set(recipes.map(r=>recipeFamily(r.id))).size,223);
+  assert.equal(new Set(recipes.map(r=>r.id)).size,235);
+  assert.equal(new Set(recipes.map(r=>r.name)).size,235);
   const counts=Object.fromEntries(['Chicken','Pork','Beef','Fish','Vegetarian'].map(t=>[t,recipes.filter(r=>r.type===t).length]));
-  assert.deepEqual(counts,{Chicken:28,Pork:22,Beef:20,Fish:28,Vegetarian:42});
+  assert.deepEqual(counts,{Chicken:45,Pork:37,Beef:33,Fish:56,Vegetarian:64});
   for(const r of recipes){assert.ok(r.active>=10&&r.active<=30&&r.total>=r.active&&r.total<=60&&r.active%5===0&&r.total%5===0,r.id);assert.ok(r.steps.length>=2,r.id);}
 });
 test('real regular prices supersede cheaper fallback estimates and do not count as offers',()=>{
@@ -83,13 +84,13 @@ test('recalibrated time estimates retain genuinely quick meals and exclude lengt
   const ids=generatePlan({...quick,dinners:7},[],42,['lemon-chicken']);
   assert.ok(!ids.includes('lemon-chicken'));
   assert.ok(ids.every(id=>pool.some(r=>r.id===id)));
-  assert.equal(eligible(defaults).length,140);
+  assert.equal(eligible(defaults).length,235);
 });
 
 test('catalogue expansion uses all 26 new ingredient groups and keeps recipes eligible by default',()=>{
-  const keys=Object.keys(ingredients);assert.equal(keys.length,86);
-  const expanded=recipes.slice(100);assert.equal(expanded.length,40);
-  for(const id of keys.slice(60))assert.ok(expanded.some(r=>r.items.some(i=>i.id===id)),id);
+  const keys=Object.keys(ingredients);assert.equal(keys.length,114);
+  const expanded=recipes.slice(100,140);assert.equal(expanded.length,40);
+  for(const id of keys.slice(60,86))assert.ok(expanded.some(r=>r.items.some(i=>i.id===id)),id);
   for(const r of expanded)assert.ok(r.active<=30&&r.total<=45,r.id);
 });
 test('new ingredient groups match observed fixed packages, not prepared or incompatible products',()=>{
@@ -163,4 +164,83 @@ test('targeted basket refinement uses more distinct real offers, avoids fallback
   assert.ok(m.total<=prefs.budget);
   assert.ok(plan.some(id=>recipes.find(r=>r.id===id).type==='Fish'));assert.ok(plan.some(id=>recipes.find(r=>r.id===id).type==='Vegetarian'));
   assert.deepEqual(generatePlan(prefs,priceList,42,['pork-meatballs']),plan);
+});
+
+test('v0.5 catalogue covers new, convenience and seasonal grocery groups',()=>{
+  const keys=Object.keys(ingredients).slice(86);
+  assert.equal(keys.length,28);
+  assert.equal(recipes.filter(r=>r.convenience).length,18);
+  for(const id of keys)assert.ok(recipes.slice(140).some(r=>r.items.some(i=>i.id===id)),id);
+  for(const r of recipes.slice(140)){assert.ok(r.active<=30&&r.total<=45,r.id);assert.ok(r.items.length>=3,r.id);}
+  for(const id of ['fishMince','shrimp','pumpkin'])assert.ok(recipes.filter(r=>r.items.some(i=>i.id===id)).length>=5,id);
+});
+test('substitutions have stable identities, changed shopping ingredients and family preferences',()=>{
+  const variants=recipes.filter(r=>r.variantOf);
+  assert.equal(variants.length,12);
+  for(const v of variants){
+    const base=recipes.find(r=>r.id===v.variantOf);assert.ok(base&&!base.variantOf,v.id);
+    assert.equal(v.type,base.type);
+    assert.notDeepEqual(v.items,base.items);
+    assert.notDeepEqual(v.steps,base.steps);
+  }
+  const base='cod-tray',variant='haddock-cod-tray-variant';
+  assert.equal(recipeFamily(variant),base);assert.equal(familyPreference([base],variant),true);
+  assert.equal(eligible({...s,avoided:[variant]}).some(r=>recipeFamily(r.id)===base),false);
+  assert.ok(buildBasket([variant],4,[],date).some(x=>x.key==='haddock'));
+  assert.ok(!buildBasket([variant],4,[],date).some(x=>x.key==='cod'));
+  assert.equal(recentMealWeights([{startDate:'2026-12-20',recipes:[variant]}],date).get(base),48);
+});
+test('generation, pinning and swaps never schedule two versions of the same family',()=>{
+  const base='cod-tray',variant='haddock-cod-tray-variant';
+  const variantOffer={id:'haddock',ingredientId:'haddock',product:'KULLERFILET',size:500,unit:'g',price:5,source:'REMA',from:date,until:date};
+  const pref={...s,dinners:3};
+  const selected=generatePlan(pref,[variantOffer],5,[variant,base]);
+  assert.ok(selected.includes(variant));assert.ok(!selected.includes(base));
+  assert.equal(new Set(selected.map(recipeFamily)).size,selected.length);
+  const other=selected.find(id=>id!==variant);
+  assert.ok(alternatives(selected,other,pref,[variantOffer]).every(r=>recipeFamily(r.id)!==base));
+  const onlyTwoFamilies={...s,dinners:3,avoided:recipes.filter(r=>!['cod-tray','haddock-cod-tray-variant','lemon-chicken'].includes(r.id)).map(r=>r.id)};
+  assert.throws(()=>generatePlan(onlyTwoFamilies,[],9),/Only 2 distinct meals/);
+  const variantFamily=[base,variant],onlyVariantFamily={...s,dinners:3,avoided:recipes.filter(r=>!variantFamily.includes(r.id)&&!['lemon-chicken','tuna-pasta'].includes(r.id)).map(r=>r.id)};
+  const selectedFromOffer=generatePlan(onlyVariantFamily,[variantOffer],42);
+  assert.ok(selectedFromOffer.includes(variant));
+  assert.ok(!selectedFromOffer.includes(base));
+});
+test('v0.5 catalogue matches convenience and fresh items conservatively, with real kit counts',()=>{
+  const price={price:20,is_advertised:true,starting_at:date,ending_at:date};
+  const p=(id,name,underline,department,extra={})=>({id,name,underline,department:{name:department},prices:[price],...extra});
+  const products=[
+    p(1,'BROCCOLI','1 STK.','Frugt & grønt'),p(2,'BROCCOLI','400 GR.','Frost'),
+    p(3,'ØKO. GRØNKÅL','400 GR.','Frugt & grønt'),p(4,'GRØNKÅL','450 GR.','Frost'),
+    p(5,'VANNAMEI REJER RÅ','200 GR.','Frost'),p(6,'VANNAMEI REJER KOGTE','200 GR.','Frost'),
+    p(7,'POMMES FRITES','1000 GR.','Frost'),p(8,'PIZZA MARGHERITA','640 GR.','Frost'),
+    p(9,'KARTOFFEL RØSTI','600 GR.','Frost'),p(10,'PIZZADEJ','275 GR.','Frost'),
+    p(11,'KYLLINGENUGGETS','600 GR.','Frost'),p(12,'NUGGETS','270 GR. / VEGANSK','Frost'),
+    p(102515,'ITALIAN LASAGNE','262 GR. / KNORR DINNER KIT','Kolonial'),
+    p(102520,'ITALIAN LASAGNETTE','273 GR. / KNORR DINNER KIT','Kolonial'),
+    p(13,'ITALIAN LASAGNE','1 STK. / UNKNOWN','Kolonial'),
+    p(14,'LASAGNE','400 GR.','Frost'),p(15,'LASAGNEPLADER','500 GR.','Kolonial'),
+    p(16,'LETMÆLK 1,5% FEDT','1 LTR.','Mejeri'),
+    p(17,'LASAGNE BOLOGNESE','1000 GR.','Køl'),p(18,'MEDISTER','500 GR.','Kød, fisk & fjerkræ'),
+    p(19,'RØGET MEDISTER','345 GR.','Køl'),p(20,'FINTHAKKET FISKEFARS','400 GR.','Kød, fisk & fjerkræ')
+  ];
+  const matched=normalizeProducts(products,date);
+  const ids=new Set(matched.map(x=>x.ingredientId));
+  for(const id of ['broccoliFresh','broccoli','kaleFresh','kaleFrozen','shrimpRaw','shrimp','fries','pizzaMargherita','rosti','chickenNuggets','knorrLasagne','knorrLasagnette','lasagneSheets','milk','chilledLasagne','medister','fishMince'])assert.ok(ids.has(id),id);
+  assert.ok(!matched.some(x=>/rema-(10|12|13|14|19)-/.test(x.id)));
+  const kit=matched.find(x=>x.ingredientId==='knorrLasagne');assert.deepEqual([kit.size,kit.unit],[1,'pcs']);
+  const basket=buildBasket(['knorr-lasagne-cabbage'],4,matched,date);
+  assert.equal(basket.find(x=>x.ingredientId==='knorrLasagne').packs,1);
+  assert.equal(basket.find(x=>x.ingredientId==='milk').qty,300);
+  assert.ok(basket.some(x=>x.ingredientId==='beef'));assert.ok(basket.some(x=>x.ingredientId==='cheese'));
+});
+test('variable-weight tenderloin uses a verified reference pack and rate, not a fictional fixed pack',()=>{
+  const price={price:47.94,is_advertised:false,starting_at:date,ending_at:date,compare_unit:'kg',compare_unit_price:79.9};
+  const p={id:400610,name:'GRISEMØRBRAD',underline:'0.6 KG. / REMA 1000',department:{name:'Kød, fisk & fjerkræ'},prices:[price],is_weight_item:true};
+  const [offer]=normalizeProducts([p],date);
+  assert.deepEqual([offer.ingredientId,offer.size,offer.weightBased],['tenderloin',600,true]);
+  assert.equal(validateOffer(offer).weightBased,true);
+  assert.equal(buildBasket(['tenderloin-mushroom-rice'],4,[offer],date).find(x=>x.ingredientId==='tenderloin').cost,47.94);
+  assert.equal(normalizeProducts([{...p,id:42}],date).length,0);
+  assert.equal(normalizeProducts([{...p,prices:[{...price,compare_unit_price:82}]}],date).length,0);
 });

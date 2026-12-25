@@ -36,3 +36,11 @@ test('households accept all catalogue favourites and new recipe IDs',()=>{
   assert.equal(validateState(expanded),expanded);
   assert.throws(()=>validateState({...expanded,settings:{...expanded.settings,favorite:[...expanded.settings.favorite,'extra']}}));
 });
+
+test('shared plans save deliberate ingredient variants and reject duplicated recipe families',()=>{
+  const variant='salmon-potatoes-fresh-broccoli',base='salmon-potatoes';
+  const next={...data,plan:[variant,'knorr-lasagne-cabbage'],pinned:[variant],history:[{startDate:'2026-12-20',recipes:[base]}]};
+  assert.equal(validateState(next),next);
+  assert.throws(()=>validateState({...next,plan:[variant,base]}),/Invalid plan/);
+  assert.throws(()=>validateState({...next,history:[{startDate:'2026-12-20',recipes:[base,variant]}]}),/Invalid meal history/);
+});

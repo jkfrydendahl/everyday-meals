@@ -1,10 +1,12 @@
 import { ingredients, recipes } from './recipes.js';
-export const PRICE_MAPPING_VERSION=2;
+export const PRICE_MAPPING_VERSION=3;
 export const defaultSettings = () => {const date=localDate();return {people:4,dinners:7,budget:550,active:30,total:45,date,firstDinnerDate:date,favorite:[],avoided:[]};};
 export function localDate(d=new Date()) {return new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Copenhagen',year:'numeric',month:'2-digit',day:'2-digit'}).format(d)}
 export const money = n => new Intl.NumberFormat('da-DK',{maximumFractionDigits:2,minimumFractionDigits:0}).format(n)+' kr.';
 const recipeIndex=new Map(recipes.map(r=>[r.id,r]));
 export const recipeById = id => recipeIndex.get(id);
+export const recipeFamily = id => recipeById(id)?.variantOf || id;
+export const familyPreference = (ids,id) => ids.some(x=>recipeFamily(x)===recipeFamily(id));
 export function validDate(d) { return typeof d==='string' && /^\d{4}-\d{2}-\d{2}$/.test(d) && Number.isFinite(Date.parse(d)) && new Date(d+'T00:00:00Z').toISOString().slice(0,10)===d; }
 export function addDays(date,days){
   if(!validDate(date)||!Number.isInteger(days))throw Error('Invalid calendar date');
@@ -27,7 +29,7 @@ export function recentMealWeights(history,startDate){
   for(const week of history){
     for(const [index,id] of week.recipes.entries()){
       const age=daysBetween(addDays(week.startDate,index),startDate);
-      if(age>=1&&age<=14)weights.set(id,Math.max(weights.get(id)||0,age<=7?48:28));
+      if(age>=1&&age<=14)weights.set(recipeFamily(id),Math.max(weights.get(recipeFamily(id))||0,age<=7?48:28));
     }
   }
   return weights;
@@ -82,14 +84,21 @@ export function normalizeProducts(products,date) {
     // Verified against REMA's own 370 g product photo, SKU 102831: six tortillas.
     // Keep this narrow, and fail closed if the product or its weight changes.
     if(p.id===102831&&/^fuldkornstortillas$/i.test(p.name.trim())&&pack?.unit==='g'&&pack.size===370&&!p.is_batch_item&&!p.is_weight_item&&!p.is_self_scale_item)pack={size:6,unit:'pcs'};
+    // Identified four-serving Knorr dinner kits: one retail box, not loose pasta.
+    // REMA lists the box by weight; match only the confirmed name, SKU, brand, and pack.
+    const kit=(p.id===102515&&/^italian lasagne$/i.test(p.name.trim())&&pack?.size===262)||(p.id===102520&&/^italian lasagnette$/i.test(p.name.trim())&&[270,273].includes(pack?.size));
+    if(kit&&pack.unit==='g'&&/knorr dinner kit/i.test(p.underline)&&!p.is_weight_item&&!p.is_batch_item&&!p.is_self_scale_item)pack={size:1,unit:'pcs'};
     if(!pack||pack.size>50000||(pack.unit==='pcs'&&!Number.isInteger(pack.size)))continue;
-    const id=matchIngredient(p.name,pack.unit,p.department?.name,p.underline,pack.size);if(!id)continue;
+    const id=matchIngredient(p.name,pack.unit,p.department?.name,p.underline,pack.size);if(!id||(['knorrLasagne','knorrLasagnette'].includes(id)&&!kit))continue;
     const weightBased=Boolean(p.is_weight_item||p.is_self_scale_item);
     // Explicit produce sold by weight: a price for a reference kilogram is not a fixed pack.
     // Budget in whole reference kilograms for whole vegetables; the actual scale weight will vary.
-    if(weightBased&&!(ingredients[id].category==='Produce'&&pack.unit==='g'&&pack.size===1000&&/vej selv/i.test(p.underline)))continue;
+    const produceWeight=ingredients[id].category==='Produce'&&pack.unit==='g'&&pack.size===1000&&/vej selv/i.test(p.underline);
+    // SKU 400610 supplies a 600 g reference and a corroborated price/kg. Actual tenderloin weight varies.
+    const tenderloinWeight=p.id===400610&&id==='tenderloin'&&pack.unit==='g'&&pack.size===600&&!p.is_self_scale_item&&!p.is_batch_item;
+    if(weightBased&&!(produceWeight||tenderloinWeight))continue;
     // Campaign/batch products can be fixed packs, but a weight range in the name is ambiguous.
-    if(p.is_batch_item&&/\d+(?:[.,]\d+)?\s*[-–]\s*\d+(?:[.,]\d+)?\s*(?:kg|g)\b/i.test(p.name))continue;
+    if((p.is_batch_item||id==='tenderloin')&&/\d+(?:[.,]\d+)?\s*[-–]\s*\d+(?:[.,]\d+)?\s*(?:kg|g)\b/i.test(p.name))continue;
     const periods=Array.isArray(p.prices)?p.prices:[];
     for(const period of periods){
       if(!period||typeof period.is_advertised!=='boolean')continue;
@@ -127,7 +136,7 @@ export function validateOffer(o) {
   if(!Number.isFinite(o.price)||o.price<=0||o.price>2000)throw Error('Invalid package price.');
   if(o.from&&!validDate(o.from)||o.until&&!validDate(o.until)||o.from&&o.until&&o.from>o.until)throw Error('Invalid offer dates.');
   if(o.max!=null&&(!Number.isInteger(o.max)||o.max<1))throw Error('Invalid maximum offer quantity.');
-  if(o.weightBased!==undefined&&(o.weightBased!==true||i.category!=='Produce'||o.unit!=='g'||o.size!==1000||o.max!=null))throw Error('Invalid weight-based price');
+  if(o.weightBased!==undefined&&(o.weightBased!==true||o.unit!=='g'||!((i.category==='Produce'&&o.size===1000)||(o.ingredientId==='tenderloin'&&o.size===600))||o.max!=null))throw Error('Invalid weight-based price');
   if(o.overPrice!=null&&(!Number.isFinite(o.overPrice)||o.overPrice<0))throw Error('Invalid price above offer limit.');
   return {...o,id:String(o.id||`manual-${o.ingredientId}-${o.product}-${o.size}`),source:'Manual'};
 }
@@ -163,9 +172,9 @@ export function buildBasket(ids,people,offers,date){
   return basketFor(ids,people,priceLookup(offers,date)).sort((a,b)=>categoryRank(a.category)-categoryRank(b.category)||a.category.localeCompare(b.category)||a.name.localeCompare(b.name,'da'));
 }
 export function metrics(ids,settings,offers){const basket=buildBasket(ids,settings.people,offers,settings.date); return {basket,total:Math.round(basket.reduce((s,x)=>s+x.cost,0)*100)/100,offerCount:basket.filter(isOfferPrice).length,regularCount:basket.filter(x=>x.source==='REMA regular').length,estimateCount:basket.filter(x=>x.source==='Estimate').length,average:ids.length?Math.round(ids.reduce((s,id)=>s+recipeById(id).active,0)/ids.length):0};}
-export function eligible(settings){return recipes.filter(r=>r.active<=settings.active&&r.total<=settings.total&&!settings.avoided.includes(r.id));}
+export function eligible(settings){return recipes.filter(r=>r.active<=settings.active&&r.total<=settings.total&&!familyPreference(settings.avoided,r.id));}
 function mulberry32(a){return()=>{let t=a+=0x6D2B79F5;t=Math.imul(t^t>>>15,t|1);t^=t+Math.imul(t^t>>>7,t|61);return((t^t>>>14)>>>0)/4294967296;};}
-const formats=[['wraps','pita','naan','burgerBuns'],['pizzaDough'],['pasta','gnocchi'],['rice'],['noodles','riceNoodles'],['potato','sweetpotato'],['bulgur','couscous'],['rye']];
+const formats=[['wraps','pita','naan','burgerBuns'],['pizzaDough','pizzaMargherita','pizzaHam','pizzaPepperoni'],['pasta','gnocchi','lasagneSheets','knorrLasagne','knorrLasagnette','chilledLasagne'],['rice'],['noodles','riceNoodles'],['potato','sweetpotato','fries','wedges','rosti'],['bulgur','couscous'],['rye','wholegrainFlutes']];
 const mealBases=new Map(recipes.map(r=>[r.id,formats.findIndex(group=>r.items.some(x=>group.includes(x.id)))]));
 function makeEvaluator(s,offers,recent){
   const price=priceLookup(offers,s.date);
@@ -176,21 +185,23 @@ function makeEvaluator(s,offers,recent){
     const vegetarian=types.filter(t=>t==='Vegetarian').length,fish=types.filter(t=>t==='Fish').length;
     const penalty=(vegetarian===0?45:0)+(fish===0?50:0)+Math.max(0,repeats-2)*18;
     const waste=basket.reduce((a,x)=>a+(x.waste/x.size),0);
-    const fav=ids.filter(id=>s.favorite.includes(id)).length,recency=ids.reduce((sum,id)=>sum+(recent.get(id)||0),0);
+    const fav=ids.filter(id=>familyPreference(s.favorite,id)).length,recency=ids.reduce((sum,id)=>sum+(recent.get(recipeFamily(id))||0),0);
     const bases=ids.map(id=>mealBases.get(id));
+    const convenience=Math.max(0,ids.filter(id=>recipeById(id).convenience).length-2)*18;
     const similar=formats.reduce((sum,_,index)=>sum+Math.max(0,bases.filter(b=>b===index).length-2)*9,0);
     // Reward useful, distinct offer ingredients and trustworthy prices, not extra packs.
     // Cost still matters inside the budget; do not chase discounts on expensive baskets.
     const deals=basket.filter(isOfferPrice).length,estimates=basket.filter(x=>x.source==='Estimate').length;
-    return over*3+total*.42+penalty+repeats*5+waste*2-deals*24+estimates*18-fav*8+recency+similar;
+    return over*3+total*.42+penalty+repeats*5+waste*2-deals*24+estimates*18-fav*8+recency+similar+convenience;
   };
 }
 function orderMeals(ids){const pool=[...ids];let lastType='';const ordered=[];while(pool.length){let i=pool.findIndex(id=>recipeById(id).type!==lastType);if(i<0)i=0;let id=pool.splice(i,1)[0];lastType=recipeById(id).type;ordered.push(id);}return ordered;}
 export function generatePlan(s,offers=[],seed=Date.now(),locked=[],history=[]){
-  const list=eligible(s),fixed=[...new Set(locked)].filter(id=>list.some(r=>r.id===id)).slice(0,s.dinners);
-  if(list.length<s.dinners)throw Error(`Only ${list.length} recipes meet your preferences; broaden the time limits or excluded meals.`);
+  const list=eligible(s),families=new Set(list.map(r=>recipeFamily(r.id))),fixed=[];
+  for(const id of locked){if(fixed.length>=s.dinners)break;if(list.some(r=>r.id===id)&&!fixed.some(x=>recipeFamily(x)===recipeFamily(id)))fixed.push(id);}
+  if(families.size<s.dinners)throw Error(`Only ${families.size} distinct meals meet your preferences; broaden the time limits or excluded meals.`);
   const rng=mulberry32(seed>>>0),recent=recentMealWeights(history,s.firstDinnerDate||s.date),evaluate=makeEvaluator(s,offers,recent);
-  const free=list.map(r=>r.id).filter(id=>!fixed.includes(id));
+  const free=list.map(r=>r.id).filter(id=>!fixed.some(x=>recipeFamily(x)===recipeFamily(id)));
   // Seed the search with several different candidates; the basket score selects the most promising.
   // Stable per-recipe variation keeps "Generate week" useful without drowning out the score.
   const variation=new Map(free.map(id=>[id,rng()*14]));
@@ -198,7 +209,9 @@ export function generatePlan(s,offers=[],seed=Date.now(),locked=[],history=[]){
   const starters=[];
   for(let n=0;n<180;n++){
     const shuffled=[...free];for(let i=shuffled.length-1;i>0;i--){let j=Math.floor(rng()*(i+1));[shuffled[i],shuffled[j]]=[shuffled[j],shuffled[i]];}
-    const ids=[...fixed,...shuffled.slice(0,s.dinners-fixed.length)],value=score(ids);
+    const ids=[...fixed],used=new Set(fixed.map(recipeFamily));
+    for(const id of shuffled){if(ids.length>=s.dinners)break;const family=recipeFamily(id);if(used.has(family))continue;used.add(family);ids.push(id);}
+    const value=score(ids);
     starters.push({ids,value});
   }
   // Improve the best distinct baskets with targeted one-dinner replacements,
@@ -213,7 +226,7 @@ export function generatePlan(s,offers=[],seed=Date.now(),locked=[],history=[]){
       let improved=false;
       for(let pos=fixed.length;pos<ids.length;pos++){
         let chosen=ids,chosenValue=value;
-        for(const candidate of free){if(ids.includes(candidate))continue;const trial=[...ids];trial[pos]=candidate;const v=score(trial);if(v<chosenValue-1e-8){chosen=trial;chosenValue=v;}}
+        for(const candidate of free){if(candidate===ids[pos]||ids.some((id,i)=>i!==pos&&recipeFamily(id)===recipeFamily(candidate)))continue;const trial=[...ids];trial[pos]=candidate;const v=score(trial);if(v<chosenValue-1e-8){chosen=trial;chosenValue=v;}}
         if(chosen!==ids){ids=chosen;value=chosenValue;improved=true;}
       }
       if(!improved)break;
@@ -222,5 +235,5 @@ export function generatePlan(s,offers=[],seed=Date.now(),locked=[],history=[]){
   }
   return orderMeals(best.ids);
 }
-export function alternatives(ids,current,s,offers,history=[]){const recent=recentMealWeights(history,s.firstDinnerDate||s.date),evaluate=makeEvaluator(s,offers,recent);return eligible(s).filter(r=>r.id!==current&&!ids.includes(r.id)).map(r=>({recipe:r,score:evaluate(ids.map(id=>id===current?r.id:id))})).sort((a,b)=>a.score-b.score).slice(0,8).map(x=>x.recipe);}
+export function alternatives(ids,current,s,offers,history=[]){const recent=recentMealWeights(history,s.firstDinnerDate||s.date),evaluate=makeEvaluator(s,offers,recent);return eligible(s).filter(r=>r.id!==current&&!ids.some(id=>id!==current&&recipeFamily(id)===recipeFamily(r.id))).map(r=>({recipe:r,score:evaluate(ids.map(id=>id===current?r.id:id))})).sort((a,b)=>a.score-b.score).slice(0,8).map(x=>x.recipe);}
 export function quantity(q,unit){if(unit==='pcs')return `${q} stk.`;if(unit==='g'&&q>=1000)return `${Number((q/1000).toFixed(2)).toLocaleString('da-DK')} kg`; if(unit==='ml'&&q>=1000)return `${Number((q/1000).toFixed(2)).toLocaleString('da-DK')} l`; return `${q} ${unit}`;}

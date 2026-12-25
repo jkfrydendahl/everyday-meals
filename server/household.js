@@ -1,6 +1,6 @@
 import {createHash} from 'node:crypto';
 import { recipes } from '../public/recipes.js';
-import { validDate, validateOffer, HISTORY_LIMIT } from '../public/planner.js';
+import { validDate, validateOffer, HISTORY_LIMIT, recipeFamily } from '../public/planner.js';
 const ids=new Set(recipes.map(r=>r.id));
 export function validKey(key){return typeof key==='string'&&/^[a-f0-9]{64}$/.test(key);}
 export function redisKey(key){return 'everyday-meals:v1:'+createHash('sha256').update(key).digest('hex');}
@@ -16,11 +16,11 @@ export function validateState(data){
     const dates=new Set();
     for(const week of data.history){
       if(!week||!validDate(week.startDate)||dates.has(week.startDate)||!strings(week.recipes,7)||!week.recipes.length||
-        week.recipes.some(id=>!ids.has(id))||new Set(week.recipes).size!==week.recipes.length)throw Error('Invalid meal history');
+        week.recipes.some(id=>!ids.has(id))||new Set(week.recipes.map(recipeFamily)).size!==week.recipes.length)throw Error('Invalid meal history');
       dates.add(week.startDate);
     }
   }
-  if(!strings(data.plan,7)||data.plan.some(id=>!ids.has(id))||new Set(data.plan).size!==data.plan.length||!strings(data.checked)||!strings(data.onHand)||!strings(data.pinned,7))throw Error('Invalid plan');
+  if(!strings(data.plan,7)||data.plan.some(id=>!ids.has(id))||new Set(data.plan.map(recipeFamily)).size!==data.plan.length||!strings(data.checked)||!strings(data.onHand)||!strings(data.pinned,7))throw Error('Invalid plan');
   if(!Array.isArray(data.manual)||data.manual.length>100)throw Error('Invalid manual offers');
   data.manual.forEach(validateOffer);
   if(data.snapshot!==null&&data.snapshot!==undefined){const p=data.snapshot;if(!validDate(p.date)||typeof p.fetchedAt!=='string'||!Array.isArray(p.offers)||p.offers.length>500)throw Error('Invalid offer snapshot');p.offers.forEach(validateOffer);}
