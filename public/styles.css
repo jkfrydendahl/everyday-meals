@@ -9,3 +9,6 @@ input[type="date"]::-webkit-datetime-edit{padding:0;min-width:0}
 @media (hover:hover) and (pointer:fine){.btn:hover{background:#32694b}.btn.secondary:hover{background:var(--sage)}.meal-name:hover{text-decoration:underline}.action:hover{text-decoration:underline}}
 .btn:not(:disabled):active{filter:brightness(.93)}
 .field input,.field select{height:48px;min-height:48px}
+
+/* Separate the recipe timing note from tips and action buttons. */
+.recipe-note{font-size:12px;margin:12px 0 18px}.recipe-tile .meta{margin-bottom:5px}

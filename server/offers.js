@@ -1,4 +1,4 @@
-import { normalizeProducts, validDate } from '../public/planner.js';
+import { normalizeProducts, validDate, PRICE_MAPPING_VERSION } from '../public/planner.js';
 const endpoint='https://api.digital.rema1000.dk/api/v3/products';
 const FULL_TTL=60*60*1000, PARTIAL_TTL=10*60*1000;
 let cache=null,inFlight=null;
@@ -63,5 +63,5 @@ export async function getOffers(date,fetcher=fetch){
     group.push(offer);groups.set(offer.ingredientId,group);
   }
   const compact=offers.length<=500?offers:[...groups.values()].flatMap(group=>group.sort((a,b)=>a.price/a.size-b.price/b.size).slice(0,Math.floor(500/groups.size)));
-  return {date,fetchedAt,offers:compact,productCount:products.length,catalogueMode,source:'REMA public catalogue'};
+  return {date,fetchedAt,mappingVersion:PRICE_MAPPING_VERSION,offers:compact,productCount:products.length,catalogueMode,source:'REMA public catalogue'};
 }

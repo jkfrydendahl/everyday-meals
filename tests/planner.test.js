@@ -131,3 +131,36 @@ test('shopping basket follows household route, with alphabetic names within each
     assert.deepEqual(names,[...names].sort((a,b)=>a.localeCompare(b,'da')));
   }
 });
+
+test('confirmed weigh-yourself produce and fixed-size batch packs use catalogue rates without inventing weight or pack sizes',()=>{
+  const price={price:4,is_advertised:true,starting_at:'2026-12-17',ending_at:'2026-12-26',compare_unit:'kg',compare_unit_price:4};
+  const cabbage={id:306516,name:'RØDKÅL',underline:'1 KG. / "VEJ SELV" DANMARK KL.1',department:{name:'Frugt & grønt'},is_weight_item:true,prices:[price]};
+  const salmon={id:412498,name:'KOLDRØGET LAKS',underline:'180 GR.',department:{name:'Køl'},is_batch_item:true,prices:[{...price,price:30,compare_unit_price:166.67,max_quantity:6,price_over_max_quantity:49.95}]};
+  const wraps={id:102831,name:'FULDKORNSTORTILLAS',underline:'370 GR. / TEX MEX',department:{name:'Kolonial'},prices:[{...price,price:12.45,is_advertised:false,compare_unit_price:33.65}]};
+  const matched=normalizeProducts([cabbage,salmon,wraps],date);
+  assert.deepEqual(matched.map(x=>x.ingredientId),['cabbage','smokedSalmon','wraps']);
+  assert.equal(matched[0].weightBased,true);
+  assert.equal(matched[1].size,180);assert.equal(matched[1].max,6);
+  assert.equal(matched[2].size,6);assert.equal(matched[2].unit,'pcs');
+  const basket=buildBasket(['chicken-wraps','pork-tacos'],4,matched,date);
+  const c=basket.find(x=>x.ingredientId==='cabbage'),w=basket.find(x=>x.ingredientId==='wraps');
+  assert.equal(c.qty,600);assert.equal(c.cost,4);assert.equal(c.packs,1);assert.equal(c.weightBased,true);
+  assert.equal(w.qty,16);assert.equal(w.packs,3);assert.equal(w.cost,37.35);
+  assert.equal(normalizeProducts([cabbage,salmon], '2026-12-27').length,0);
+  assert.equal(normalizeProducts([{...wraps,underline:'320 GR.'},{...wraps,id:12},{...cabbage,prices:[{...price,compare_unit_price:5}]},{...cabbage,underline:'1 KG.'},{...salmon,prices:[{...salmon.prices[0],compare_unit_price:99}]}],date).length,0);
+  assert.throws(()=>validateOffer({...deal,weightBased:true}));
+});
+
+test('targeted basket refinement uses more distinct real offers, avoids fallback items and honors constraints',()=>{
+  const offerIds=['eggs','cabbage','potato','onion','pork','kaleFrozen','chickenMince','chicken','smokedSalmon','plaice','shrimp','rye'];
+  const priceList=Object.entries(ingredients).filter(([id])=>!['sweetpotato','pita','wraps'].includes(id)).map(([id,i])=>({id:'fixture-'+id,ingredientId:id,product:i.name,size:i.size,unit:i.unit,price:offerIds.includes(id)?i.price*0.65:i.price,source:offerIds.includes(id)?'REMA':'REMA regular',from:date,until:date}));
+  const prefs={...s,firstDinnerDate:date,avoided:['chicken-wraps']};
+  const plan=generatePlan(prefs,priceList,42,['pork-meatballs']);
+  const m=metrics(plan,prefs,priceList);
+  assert.equal(plan.length,7);assert.equal(new Set(plan).size,7);assert.ok(plan.includes('pork-meatballs'));assert.ok(!plan.includes('chicken-wraps'));
+  assert.ok(m.offerCount>=8,`only ${m.offerCount} distinct offers`);
+  assert.equal(m.estimateCount,0);
+  assert.ok(m.total<=prefs.budget);
+  assert.ok(plan.some(id=>recipes.find(r=>r.id===id).type==='Fish'));assert.ok(plan.some(id=>recipes.find(r=>r.id===id).type==='Vegetarian'));
+  assert.deepEqual(generatePlan(prefs,priceList,42,['pork-meatballs']),plan);
+});

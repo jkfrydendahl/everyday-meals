@@ -3,7 +3,7 @@ const ing = (name, category, unit, size, price, match, reject = '') => ({name, c
 export const ingredients = {
   chicken: ing('Kyllingebrystfilet','Meat & fish','g',450,43,'^kyllingebrystfilet|^kyllingeinderfilet','marineret|stegt|paneret|krydret'),
   chickenMince: ing('Hakket kyllingekød','Meat & fish','g',400,30,'^hk\\. kyllingekød|^hakket kyllingekød'),
-  pork: ing('Hakket grisekød','Meat & fish','g',500,30,'^hk\\. grisekød|^hakket grisekød|^hk\\. gris & kalv'),
+  pork: ing('Hakket grisekød','Meat & fish','g',500,30,'^hk\\. grisekød|^hakket grisekød|^hk\\. gris & kalv|^hk\\. skinkekød'),
   beef: ing('Hakket oksekød','Meat & fish','g',400,39,'^hk\\. oksekød|^hakket oksekød','grønt|bland'),
   porkChops: ing('Grisekoteletter','Meat & fish','g',400,32,'^koteletter$|^gris(e)?koteletter|^herregårds koteletter','marineret|krydret|paneret|stegt'),
   salmon: ing('Laksefilet','Meat & fish','g',400,58,'^(fersk norsk )?laksefilet|^lakseportioner','røget|marineret|gravad|paneret|bøgesmuld|m/smør'),

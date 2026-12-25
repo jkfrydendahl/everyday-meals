@@ -27,3 +27,21 @@ Independent published flyer sources, reviewed as inspiration:
 Third-party flyer prices are **not** imported as current confirmed catalogue prices. The catalogue refresh already uses dated periods, so future entries appear when their date is chosen and expired entries cannot affect new plans. Manual import remains available if a flyer is published before its offers reach the catalogue feed.
 
 Further growth can be iterative: review the catalogue for unrepresented ingredient families, add original practical meals with the missing groups, then test pack/department matches and planning coverage. If a durable historical promotion dataset becomes useful, periodic small snapshots of date-valid offers could be saved in the existing Redis store, under a separate namespace and a retention limit. This release does not add a background job or require additional hosting/storage.
+
+## Offer-led planning and price coverage (v0.4.1)
+
+The 25 December 2026 catalogue snapshot (3,737 products) contained twelve distinct offer ingredient groups after the updated matching rules. The generator now refines three distinct promising starting plans with up to three passes of full-basket dinner replacements. More weight is given to distinct offers and avoiding fallback prices, without rewarding extra pack purchases or discarding budget, variety, time limits, pins, exclusions, or recent meal history.
+
+Across twenty identical seeds, with four servings, seven dinners, 30 min active/45 min total, 550 DKK budget, no history or pins:
+
+- v0.4.0: 3–6 distinct offer ingredients (mean 5.3).
+- v0.4.1: 9–10 distinct offer ingredients (mean 9.6), zero fallback-priced lines in these twenty samples, average estimated checkout 394.95 DKK.
+- 84/86 ingredient groups are now matched, up from 81. These figures are specific to the catalogue snapshot, not promised future results.
+
+Verified additions:
+- Weigh-yourself red/white cabbage: the catalogue confirms DKK/kg, so use the rate with a rounded approximate purchase weight rather than treating it as a guaranteed fixed pack.
+- Fixed-size batch offers: accept only when the comparison price corroborates the package and there is no indicated variable range. Cold-smoked salmon SKU 412498 is an example.
+- Wholegrain tortilla SKU 102831: official [product page](https://shop.rema1000.dk/varer/kolonial/tex-mex/102831-fuldkornstortillas) and [product packaging](https://rema-product-images.digital.rema1000.dk/102831/1-large-01q23V7897.webp) confirm 370 g / 6 pieces. The override is restricted to that ID, name and weight.
+- Wholegrain pita SKU 46341 is catalogued as 375 g, but its product photo says 400 g / 5 pieces. Do not assume a count. Sweet potatoes are priced per piece but recipes use grams. Both remain fallback estimates unless an appropriate package or manual price becomes available.
+
+Offer counts refer to distinct ingredient groups, not individual packages or every SKU in the flyer. A regular pack can be cheaper than an advertised package for the quantity needed. E.g. frozen kale at 13.95 DKK/450 g is cheaper than an offer at 15 DKK/500 g when a recipe needs 300 g. No expired or future offer is counted for the selected shopping date.
