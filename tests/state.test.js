@@ -5,7 +5,7 @@ import {addDays,daysBetween,archivePlan,recentMealWeights,generatePlan,metrics,a
 import {freshState,upgradeState,nextWeekDates,validateScheduleDates,validateNextWeek,advanceWeek,availablePrices,moveDinner} from '../public/state.js';
 
 const plan=['lemon-chicken','chicken-wraps','pork-tacos','tuna-pasta','chickpea-curry'];
-const state=()=>({...freshState(),settings:{...freshState().settings,date:'2026-12-25',firstDinnerDate:'2026-12-27'},plan:[...plan],pinned:['lemon-chicken'],checked:['chicken'],onHand:['rice']});
+const state=()=>({...freshState(),settings:{...freshState().settings,dinners:5,date:'2026-12-25',firstDinnerDate:'2026-12-27'},plan:[...plan],pinned:['lemon-chicken'],checked:['chicken'],onHand:['rice']});
 
 test('older local and shared states receive a dinner date and empty history without losing plans or checks',()=>{
   const existing=state();delete existing.settings.firstDinnerDate;delete existing.history;
@@ -95,5 +95,6 @@ test('timing update does not overwrite existing saved household limits or the cu
   const after=upgradeState(before);
   assert.equal(after.settings.active,15);assert.equal(after.settings.total,30);
   assert.deepEqual(after.plan,before.plan);assert.deepEqual(after.checked,before.checked);
-  assert.equal(freshState().settings.active,20);assert.equal(freshState().settings.total,40);
+  assert.equal(after.settings.dinners,5);
+  assert.equal(freshState().settings.active,20);assert.equal(freshState().settings.total,45);assert.equal(freshState().settings.dinners,7);
 });
