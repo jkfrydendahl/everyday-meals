@@ -1,4 +1,4 @@
-import {defaultSettings,validDate,localDate,addDays,archivePlan,generatePlan,inPeriod,swapScheduledMeals} from './planner.js';
+import {defaultSettings,validDate,localDate,addDays,archivePlan,generatePlan,inPeriod,swapScheduledMeals,missingRecipeIds} from './planner.js?v=0.5.1';
 
 // Schema 1 records remain valid. Newly added fields have non-destructive defaults.
 export function freshState(){
@@ -8,6 +8,10 @@ export function upgradeState(data){
   if(data?.schema!==1)return freshState();
   const settings={...data.settings,firstDinnerDate:data.settings.firstDinnerDate||data.settings.date};
   return {...data,settings,history:Array.isArray(data.history)?data.history:[]};
+}
+// The exact plan/history must survive catalogue updates. Never silently drop unknown IDs.
+export function stateMissingRecipeIds(state){
+  return missingRecipeIds([...(state.plan||[]),...(state.history||[]).flatMap(week=>week.recipes)]);
 }
 export function availablePrices(state,date=state.settings.date,snapshot=state.snapshot){
   return [...(snapshot?.offers||[]),...state.manual].filter(o=>inPeriod(o,date));

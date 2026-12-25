@@ -1,10 +1,11 @@
-import { ingredients, recipes } from './recipes.js';
+import { ingredients, recipes } from './recipes.js?v=0.5.1';
 export const PRICE_MAPPING_VERSION=3;
 export const defaultSettings = () => {const date=localDate();return {people:4,dinners:7,budget:550,active:30,total:45,date,firstDinnerDate:date,favorite:[],avoided:[]};};
 export function localDate(d=new Date()) {return new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Copenhagen',year:'numeric',month:'2-digit',day:'2-digit'}).format(d)}
 export const money = n => new Intl.NumberFormat('da-DK',{maximumFractionDigits:2,minimumFractionDigits:0}).format(n)+' kr.';
 const recipeIndex=new Map(recipes.map(r=>[r.id,r]));
 export const recipeById = id => recipeIndex.get(id);
+export const missingRecipeIds = ids => [...new Set(ids.filter(id=>!recipeById(id)))];
 export const recipeFamily = id => recipeById(id)?.variantOf || id;
 export const familyPreference = (ids,id) => ids.some(x=>recipeFamily(x)===recipeFamily(id));
 export function validDate(d) { return typeof d==='string' && /^\d{4}-\d{2}-\d{2}$/.test(d) && Number.isFinite(Date.parse(d)) && new Date(d+'T00:00:00Z').toISOString().slice(0,10)===d; }
@@ -169,9 +170,16 @@ function basketFor(ids,people,price){
   return Object.entries(needed).map(([id,qty])=>price(id,qty));
 }
 export function buildBasket(ids,people,offers,date){
+  if(missingRecipeIds(ids).length)throw Error('Update the app to load all recipes before calculating the shopping list.');
   return basketFor(ids,people,priceLookup(offers,date)).sort((a,b)=>categoryRank(a.category)-categoryRank(b.category)||a.category.localeCompare(b.category)||a.name.localeCompare(b.name,'da'));
 }
-export function metrics(ids,settings,offers){const basket=buildBasket(ids,settings.people,offers,settings.date); return {basket,total:Math.round(basket.reduce((s,x)=>s+x.cost,0)*100)/100,offerCount:basket.filter(isOfferPrice).length,regularCount:basket.filter(x=>x.source==='REMA regular').length,estimateCount:basket.filter(x=>x.source==='Estimate').length,average:ids.length?Math.round(ids.reduce((s,id)=>s+recipeById(id).active,0)/ids.length):0};}
+export function metrics(ids,settings,offers){
+  const missing=missingRecipeIds(ids);
+  // A stale device must never present an incomplete shopping list or use unknown recipes for timing.
+  if(missing.length)return {basket:[],total:null,offerCount:0,regularCount:0,estimateCount:0,average:null,missingRecipeIds:missing};
+  const basket=buildBasket(ids,settings.people,offers,settings.date);
+  return {basket,total:Math.round(basket.reduce((s,x)=>s+x.cost,0)*100)/100,offerCount:basket.filter(isOfferPrice).length,regularCount:basket.filter(x=>x.source==='REMA regular').length,estimateCount:basket.filter(x=>x.source==='Estimate').length,average:ids.length?Math.round(ids.reduce((s,id)=>s+recipeById(id).active,0)/ids.length):0,missingRecipeIds:[]};
+}
 export function eligible(settings){return recipes.filter(r=>r.active<=settings.active&&r.total<=settings.total&&!familyPreference(settings.avoided,r.id));}
 function mulberry32(a){return()=>{let t=a+=0x6D2B79F5;t=Math.imul(t^t>>>15,t|1);t^=t+Math.imul(t^t>>>7,t|61);return((t^t>>>14)>>>0)/4294967296;};}
 const formats=[['wraps','pita','naan','burgerBuns'],['pizzaDough','pizzaMargherita','pizzaHam','pizzaPepperoni'],['pasta','gnocchi','lasagneSheets','knorrLasagne','knorrLasagnette','chilledLasagne'],['rice'],['noodles','riceNoodles'],['potato','sweetpotato','fries','wedges','rosti'],['bulgur','couscous'],['rye','wholegrainFlutes']];
