@@ -1,5 +1,5 @@
-import { ingredients, recipes } from './recipes.js?v=0.5.3';
-export const PRICE_MAPPING_VERSION=4;
+import { ingredients, recipes } from './recipes.js?v=0.5.4';
+export const PRICE_MAPPING_VERSION=5;
 export const MAX_TOTAL_TIME=120;
 export const defaultSettings = () => {const date=localDate();return {people:4,dinners:7,budget:550,active:30,total:45,date,firstDinnerDate:date,favorite:[],avoided:[]};};
 export function localDate(d=new Date()) {return new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Copenhagen',year:'numeric',month:'2-digit',day:'2-digit'}).format(d)}
@@ -64,6 +64,7 @@ const departments={
   'Chilled':/^køl$/i,
   'Plant-based':/^(kød, fisk & fjerkræ|frost|køl)$/i
 };
+const detailRequirements={cheeseRavioli:/burrata & citronskal/i,springRolls:/daloon.*til pande/i};
 const matchers=Object.entries(ingredients).map(([id,i])=>({id,i,pattern:new RegExp(i.match,'i'),reject:i.reject?new RegExp(i.reject,'i'):null}));
 export function matchIngredient(name,unit,department='',underline='',packSize) {
   const n=String(name).toLowerCase().trim().replace(/^(økologisk[e]?|øko\.?) +/,'');
@@ -72,6 +73,7 @@ export function matchIngredient(name,unit,department='',underline='',packSize) {
   return matchers.find(({id,i,pattern,reject})=>
     i.unit===unit && departments[i.category]?.test(d) && pattern.test(n) &&
     !(reject&&reject.test(details)) &&
+    (!detailRequirements[id]||detailRequirements[id].test(details)) &&
     // The catalogue includes dried pulses (400 g) and canned drained weights (240–252 g).
     // Only confidently match the latter; do not treat dried pulses as ready to eat.
     (!['chickpeas','beans','blackBeans'].includes(id)||(packSize>=150&&packSize<=300))
