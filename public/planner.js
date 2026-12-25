@@ -1,10 +1,42 @@
 import { ingredients, recipes } from './recipes.js';
-export const defaultSettings = () => ({people:4, dinners:5, budget:550, active:15,total:30, date:localDate(), favorite:[], avoided:[]});
+export const defaultSettings = () => {const date=localDate();return {people:4,dinners:5,budget:550,active:15,total:30,date,firstDinnerDate:date,favorite:[],avoided:[]};};
 export function localDate(d=new Date()) {return new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Copenhagen',year:'numeric',month:'2-digit',day:'2-digit'}).format(d)}
 export const money = n => new Intl.NumberFormat('da-DK',{maximumFractionDigits:2,minimumFractionDigits:0}).format(n)+' kr.';
 const recipeIndex=new Map(recipes.map(r=>[r.id,r]));
 export const recipeById = id => recipeIndex.get(id);
 export function validDate(d) { return typeof d==='string' && /^\d{4}-\d{2}-\d{2}$/.test(d) && Number.isFinite(Date.parse(d)) && new Date(d+'T00:00:00Z').toISOString().slice(0,10)===d; }
+export function addDays(date,days){
+  if(!validDate(date)||!Number.isInteger(days))throw Error('Invalid calendar date');
+  const value=new Date(date+'T12:00:00Z');value.setUTCDate(value.getUTCDate()+days);
+  return value.toISOString().slice(0,10);
+}
+export function daysBetween(earlier,later){
+  if(!validDate(earlier)||!validDate(later))return NaN;
+  return (Date.parse(later+'T00:00:00Z')-Date.parse(earlier+'T00:00:00Z'))/86400000;
+}
+// History contains previously planned dinners, not a claim that they were eaten.
+export const HISTORY_LIMIT=12;
+export function archivePlan(history,startDate,plan){
+  if(!plan.length)return history;
+  return [{startDate,recipes:[...plan]},...history.filter(w=>w.startDate!==startDate)]
+    .sort((a,b)=>b.startDate.localeCompare(a.startDate)).slice(0,HISTORY_LIMIT);
+}
+export function recentMealWeights(history,startDate){
+  const weights=new Map();
+  for(const week of history){
+    for(const [index,id] of week.recipes.entries()){
+      const age=daysBetween(addDays(week.startDate,index),startDate);
+      if(age>=1&&age<=14)weights.set(id,Math.max(weights.get(id)||0,age<=7?48:28));
+    }
+  }
+  return weights;
+}
+export function swapScheduledMeals(plan,from,to){
+  const a=plan.indexOf(from),b=plan.indexOf(to);
+  if(a<0||b<0||a===b)throw Error('Choose a different scheduled dinner.');
+  const result=[...plan];[result[a],result[b]]=[result[b],result[a]];
+  return result;
+}
 export const inPeriod = (o,date) => validDate(date) && (!o.from || date>=o.from) && (!o.until || date<=o.until);
 export function parsePackage(underline='',name='') {
   // Product package, not arbitrary numbers elsewhere in brand name. Reject weight ranges.
@@ -100,7 +132,7 @@ export function buildBasket(ids,people,offers,date){
 export function metrics(ids,settings,offers){const basket=buildBasket(ids,settings.people,offers,settings.date); return {basket,total:Math.round(basket.reduce((s,x)=>s+x.cost,0)*100)/100,offerCount:basket.filter(isOfferPrice).length,regularCount:basket.filter(x=>x.source==='REMA regular').length,estimateCount:basket.filter(x=>x.source==='Estimate').length,average:ids.length?Math.round(ids.reduce((s,id)=>s+recipeById(id).active,0)/ids.length):0};}
 export function eligible(settings){return recipes.filter(r=>r.active<=settings.active&&r.total<=settings.total&&!settings.avoided.includes(r.id));}
 function mulberry32(a){return()=>{let t=a+=0x6D2B79F5;t=Math.imul(t^t>>>15,t|1);t^=t+Math.imul(t^t>>>7,t|61);return((t^t>>>14)>>>0)/4294967296;};}
-function evaluate(ids,s,offers,jitter){
+function evaluate(ids,s,offers,jitter,recent=new Map()){
   const m=metrics(ids,s,offers), types=ids.map(id=>recipeById(id).type), distinct=new Set(types).size;
   const repeats=types.length-distinct, over=Math.max(0,m.total-s.budget);
   // Target variety and savings, not food restriction. The budget is soft and never changes quantities.
@@ -108,18 +140,24 @@ function evaluate(ids,s,offers,jitter){
   const penalty=(vegetarian===0?40:0)+(fish===0?45:0)+Math.max(0,repeats-2)*12;
   const waste=m.basket.reduce((a,x)=>a+(x.waste/x.size),0);
   const fav=ids.filter(id=>s.favorite.includes(id)).length;
-  return over*2.6+m.total*.24+penalty+repeats*5+waste*1.6-m.offerCount*5+m.estimateCount*1.5-fav*6+jitter;
+  const recency=ids.reduce((sum,id)=>sum+(recent.get(id)||0),0);
+  // A small additional penalty avoids three or more dinners built around the same base.
+  // Shared ingredients are still useful and the planner is never forced to reject a meal.
+  const formats=[['wraps','pita'],['pasta'],['rice'],['noodles'],['potato','sweetpotato'],['bulgur','couscous'],['rye']];
+  const bases=ids.map(id=>{const items=recipeById(id).items.map(x=>x.id);return formats.findIndex(group=>group.some(x=>items.includes(x)));});
+  const similar=formats.reduce((sum,_,index)=>sum+Math.max(0,bases.filter(b=>b===index).length-2)*7,0);
+  return over*2.6+m.total*.24+penalty+repeats*5+waste*1.6-m.offerCount*5+m.estimateCount*1.5-fav*6+recency+similar+jitter;
 }
 function orderMeals(ids){const pool=[...ids];let lastType='';const ordered=[];while(pool.length){let i=pool.findIndex(id=>recipeById(id).type!==lastType);if(i<0)i=0;let id=pool.splice(i,1)[0];lastType=recipeById(id).type;ordered.push(id);}return ordered;}
-export function generatePlan(s,offers=[],seed=Date.now(),locked=[]){
+export function generatePlan(s,offers=[],seed=Date.now(),locked=[],history=[]){
   const list=eligible(s), fixed=[...new Set(locked)].filter(id=>list.some(r=>r.id===id)).slice(0,s.dinners);
   if(list.length<s.dinners)throw Error(`Only ${list.length} recipes meet your preferences; broaden the time limits or excluded meals.`);
-  const rng=mulberry32(seed>>>0);let best=[],score=Infinity;
+  const rng=mulberry32(seed>>>0),recent=recentMealWeights(history,s.firstDinnerDate||s.date);let best=[],score=Infinity;
   for(let n=0;n<450;n++){
     const free=list.map(r=>r.id).filter(id=>!fixed.includes(id)); for(let i=free.length-1;i>0;i--){let j=Math.floor(rng()*(i+1));[free[i],free[j]]=[free[j],free[i]];}
-    const ids=[...fixed,...free.slice(0,s.dinners-fixed.length)];const v=evaluate(ids,s,offers,rng()*8); if(v<score){score=v;best=ids;}
+    const ids=[...fixed,...free.slice(0,s.dinners-fixed.length)];const v=evaluate(ids,s,offers,rng()*8,recent); if(v<score){score=v;best=ids;}
   }
   return orderMeals(best);
 }
-export function alternatives(ids,current,s,offers){return eligible(s).filter(r=>r.id!==current&&!ids.includes(r.id)).map(r=>({recipe:r,score:evaluate(ids.map(id=>id===current?r.id:id),s,offers,0)})).sort((a,b)=>a.score-b.score).slice(0,8).map(x=>x.recipe);}
+export function alternatives(ids,current,s,offers,history=[]){const recent=recentMealWeights(history,s.firstDinnerDate||s.date);return eligible(s).filter(r=>r.id!==current&&!ids.includes(r.id)).map(r=>({recipe:r,score:evaluate(ids.map(id=>id===current?r.id:id),s,offers,0,recent)})).sort((a,b)=>a.score-b.score).slice(0,8).map(x=>x.recipe);}
 export function quantity(q,unit){if(unit==='pcs')return `${q} stk.`;if(unit==='g'&&q>=1000)return `${Number((q/1000).toFixed(2)).toLocaleString('da-DK')} kg`; if(unit==='ml'&&q>=1000)return `${Number((q/1000).toFixed(2)).toLocaleString('da-DK')} l`; return `${q} ${unit}`;}

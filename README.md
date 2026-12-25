@@ -5,13 +5,15 @@ A small mobile-first PWA for planning family dinners around REMA 1000 Denmark of
 ## Features
 
 - Generate 3–7 distinct dinners for 1–8 servings, with an editable basket budget and time limits. Default: 5 dinners, four servings, 550 DKK, at most 15 minutes active and 30 minutes total.
+- Separate the grocery shopping date from the first scheduled dinner. Move dinners between existing dates without altering the shopping basket or its checks.
+- Start the next week with a single flow that archives the current plan, retrieves prices for the new shopping date and generates fresh meals. Keep the 12 most recent previous plans and softly discourage repeated meals in the prior 14 days. Regenerating or rescheduling the current plan does not create history.
 - 100 original Danish recipes (20 chicken, 15 pork, 15 beef, 20 fish and 30 vegetarian); choose favourites, exclude meals, swap or pin a dinner.
 - Consolidate ingredients by grocery category, round up to actual pack quantities, apply offer quantity limits, and check off or mark groceries already at home.
 - Retrieve regular prices and advertised/campaign offers from the public REMA product catalogue, using date-valid price periods and conservative ingredient/pack matching. Always prefer a usable catalogue or manual package over a rough fallback estimate, even if the actual price is higher. Compare full-package costs; distinguish regular prices, offers, and estimates in the shopping list.
 - Manual per-ingredient offer entry and JSON import. Falls back to the advertised-only catalogue if the full catalogue is unavailable. Cached valid prices, manual offers, and generic price estimates remain available if the catalogue cannot be reached. Catalogue prices and availability are not guaranteed in every store; select the date on which you intend to buy the groceries.
 - Device-local persistence, an offline PWA shell, and optional shared household sync with a randomly generated 256-bit bearer key.
 
-The meal generator is a scored recipe-catalogue search, not an LLM. It prefers a mix of fish, vegetarian and meat-based dinners, shared ingredients, suitable offers and lower basket cost. A budget target does not reduce meal portions. There is no calorie or weight tracking.
+The meal generator is a scored recipe-catalogue search, not an LLM. It prefers a mix of fish, vegetarian and meat-based dinners, shared ingredients, suitable offers, lower basket cost and meal variety across recent weeks. Prior meals are discouraged rather than forbidden, so tight constraints and pinned meals still work. A budget target does not reduce meal portions. There is no calorie or weight tracking.
 
 ## Local development
 
@@ -32,12 +34,14 @@ Import the repository as a new project (framework preset **Other**, Node 22+, ou
 
 ### Enable shared household state
 
-Create a separate, persistent Upstash Redis database (check the current plan limits and pricing) and set these two server-only environment variables on the Vercel project, then redeploy:
+Connect a persistent Upstash Redis database through the Vercel Marketplace or configure a direct Upstash REST connection. The integration normally injects the following server-only Production variables automatically:
 
-- `UPSTASH_REDIS_REST_URL`
-- `UPSTASH_REDIS_REST_TOKEN`
+- `KV_REST_API_URL`
+- `KV_REST_API_TOKEN`
 
-Use Settings → Create household on the first phone, then Copy household key and Join household on the second. Anyone who has that key can read and modify this household; keep it private. The server hashes the key before using it as a Redis record ID. A compare-and-set revision prevents concurrent devices silently overwriting one another. If a collision happens, the server version is presented and the local user is asked to repeat their last change. Offline edits stay local and are sent when connected. There is no account, analytics, or household identity data. Redis retains the shared record until it is deleted by the database owner. The first release does not provide key rotation or remote record deletion.
+For a direct connection, the alternative pair is `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN`. Use a full write REST token, not a read-only token. The app prefers a complete direct Upstash pair if both are configured. It never mixes URL and token from different pairs. Existing Redis resources can be shared with another app; household records use the project-specific `everyday-meals:v1:` namespace. Redeploy after connecting storage or changing environment variables.
+
+Use Settings → Create household on the first phone, then Copy household key and Join household on the second. Anyone who has that key can read and modify this household; keep it private. The server hashes the key before using it as a Redis record ID. A compare-and-set revision prevents concurrent devices silently overwriting one another. If a collision happens, the server version is presented and the local user is asked to repeat their last change. Offline edits stay local and are sent when connected. There is no account, analytics, or household identity data. Redis retains the shared record until it is deleted by the database owner. The app does not currently provide key rotation or remote record deletion. Meal history and schedule changes use the same shared record and revision protections.
 
 Do **not** enter Upstash tokens into the app. Only the household key belongs in the browser. Until storage is configured, the app clearly indicates local mode/sync unavailable.
 

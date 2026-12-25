@@ -1,6 +1,6 @@
 import {createHash} from 'node:crypto';
 import { recipes } from '../public/recipes.js';
-import { validDate, validateOffer } from '../public/planner.js';
+import { validDate, validateOffer, HISTORY_LIMIT } from '../public/planner.js';
 const ids=new Set(recipes.map(r=>r.id));
 export function validKey(key){return typeof key==='string'&&/^[a-f0-9]{64}$/.test(key);}
 export function redisKey(key){return 'everyday-meals:v1:'+createHash('sha256').update(key).digest('hex');}
@@ -10,6 +10,16 @@ export function validateState(data){
   const s=data.settings;
   const inRange=(v,a,b)=>Number.isInteger(v)&&v>=a&&v<=b;
   if(!s||!inRange(s.people,1,8)||!inRange(s.dinners,3,7)||!inRange(s.budget,150,3000)||!inRange(s.active,10,30)||!inRange(s.total,15,60)||!validDate(s.date)||!strings(s.favorite)||!strings(s.avoided))throw Error('Invalid preferences');
+  if(s.firstDinnerDate!==undefined&&(!validDate(s.firstDinnerDate)||s.date>s.firstDinnerDate))throw Error('Invalid dinner date');
+  if(data.history!==undefined){
+    if(!Array.isArray(data.history)||data.history.length>HISTORY_LIMIT)throw Error('Invalid meal history');
+    const dates=new Set();
+    for(const week of data.history){
+      if(!week||!validDate(week.startDate)||dates.has(week.startDate)||!strings(week.recipes,7)||!week.recipes.length||
+        week.recipes.some(id=>!ids.has(id))||new Set(week.recipes).size!==week.recipes.length)throw Error('Invalid meal history');
+      dates.add(week.startDate);
+    }
+  }
   if(!strings(data.plan,7)||data.plan.some(id=>!ids.has(id))||new Set(data.plan).size!==data.plan.length||!strings(data.checked)||!strings(data.onHand)||!strings(data.pinned,7))throw Error('Invalid plan');
   if(!Array.isArray(data.manual)||data.manual.length>100)throw Error('Invalid manual offers');
   data.manual.forEach(validateOffer);
@@ -18,8 +28,12 @@ export function validateState(data){
   return data;
 }
 export function makeRedis(env=process.env,fetcher=fetch){
-  const url=env.UPSTASH_REDIS_REST_URL,token=env.UPSTASH_REDIS_REST_TOKEN;
-  if(!url||!token)return null;
+  // Use pairs from a single provider. Vercel Marketplace uses KV_REST_API_*.
+  const pair=env.UPSTASH_REDIS_REST_URL&&env.UPSTASH_REDIS_REST_TOKEN
+    ?[env.UPSTASH_REDIS_REST_URL,env.UPSTASH_REDIS_REST_TOKEN]
+    :env.KV_REST_API_URL&&env.KV_REST_API_TOKEN?[env.KV_REST_API_URL,env.KV_REST_API_TOKEN]:null;
+  if(!pair)return null;
+  const [url,token]=pair;
   return async (...command)=>{const response=await fetcher(url,{method:'POST',headers:{Authorization:`Bearer ${token}`,'Content-Type':'application/json'},body:JSON.stringify(command),signal:AbortSignal.timeout(10000)});if(!response.ok)throw Error('Storage unavailable');const body=await response.json();if(body.error)throw Error('Storage rejected command');return body.result;};
 }
 // Atomic compare-and-set: concurrent clients cannot silently overwrite a newer revision.
