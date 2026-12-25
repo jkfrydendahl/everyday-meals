@@ -1,0 +1,8 @@
+{
+  "name": "everyday-meals",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=22" },
+  "scripts": { "dev": "node scripts/dev.mjs", "test": "node --test tests/*.test.js", "check": "node scripts/check.mjs" }
+}

@@ -1,0 +1,62 @@
+# Everyday Meals
+
+A small mobile-first PWA for planning family dinners around REMA 1000 Denmark offers. English interface and recipes, Danish grocery names. No paid AI service required.
+
+## What the first version does
+
+- Generate 3–7 distinct dinners for 1–8 servings, with an editable basket budget and time limits. Default: 5 dinners, four servings, 550 DKK, at most 15 minutes active and 30 minutes total.
+- 26 original recipes; choose favourites, exclude meals, swap or pin a dinner.
+- Consolidate ingredients by grocery category, round up to actual pack quantities, apply offer quantity limits, and check off or mark groceries already at home.
+- Retrieve advertised prices from a public REMA catalogue endpoint, match them conservatively by ingredient and pack unit, and respect advertised validity dates. A matched package is only selected if reasonably competitive with the fallback estimate.
+- Manual per-ingredient offer entry and JSON import. Cached valid offers and generic price estimates are available when the catalogue cannot be reached. Offers are not guaranteed in every store. The advertised filter may not expose future offers yet; select the date on which you intend to buy the groceries.
+- Device-local persistence, an offline PWA shell, and optional shared household sync with a randomly generated 256-bit bearer key.
+
+The meal generator is a scored recipe-catalogue search, not an LLM. It prefers a mix of fish, vegetarian and meat-based dinners, shared ingredients, suitable offers and lower basket cost. A budget target does not reduce meal portions. There is no calorie or weight tracking.
+
+## Local development
+
+Node.js 22+; no npm runtime dependencies.
+
+```sh
+npm ci
+npm test
+npm run check
+npm run dev
+```
+
+Open http://localhost:3000. The optional sync backend remains disabled without the environment variables below. The offers endpoint needs internet access. Offline tests mock HTTP/storage responses.
+
+## Vercel deployment
+
+Import the repository as a new project (framework preset **Other**, Node 22+, output directory `public`). `vercel.json` configures static assets and two Node serverless functions under `api/`. No external AI keys are needed. Do not copy secrets from other apps or commit `.env.local`.
+
+### Enable shared household state
+
+Create a separate, persistent Upstash Redis database (check the current plan limits and pricing) and set these two server-only environment variables on the Vercel project, then redeploy:
+
+- `UPSTASH_REDIS_REST_URL`
+- `UPSTASH_REDIS_REST_TOKEN`
+
+Use Settings → Create household on the first phone, then Copy household key and Join household on the second. Anyone who has that key can read and modify this household; keep it private. The server hashes the key before using it as a Redis record ID. A compare-and-set revision prevents concurrent devices silently overwriting one another. If a collision happens, the server version is presented and the local user is asked to repeat their last change. Offline edits stay local and are sent when connected. There is no account, analytics, or household identity data. Redis retains the shared record until it is deleted by the database owner. The first release does not provide key rotation or remote record deletion.
+
+Do **not** enter Upstash tokens into the app. Only the household key belongs in the browser. Until storage is configured, the app clearly indicates local mode/sync unavailable.
+
+## Manual offer import
+
+In Settings → Offers → Import JSON, paste an array like:
+
+```json
+[
+  {"ingredientId":"chicken","product":"Kyllingebrystfilet","size":450,"unit":"g","price":35,"from":"2026-12-27","until":"2026-12-31"}
+]
+```
+
+This is an illustrative schema, not a confirmed offer. Use g, ml or pcs according to the supported ingredient. The import form lists all supported IDs. Optional `max` and `overPrice` describe a promotion's purchase limit and subsequent unit price. Dates are inclusive; source is marked Manual. Non-offer prices are approximate baseline estimates; the displayed basket is not a guaranteed checkout price.
+
+## Acknowledgements and limitations
+
+This independent project follows structural patterns from the author's `know-her-cycle`, `flow-state-chores-pwa`, and `dnd-encounter-generator` repositories. Per-project GitHub Copilot conventions come from `copilot-project-template`.
+
+REMA's product catalogue integration is community-documented and unofficial: see [mgjuhler/rema1000-dk/API.md](https://github.com/mgjuhler/rema1000-dk/blob/main/API.md). It uses only the public, unauthenticated, read-only advertised-product endpoint, with low-volume paginated requests and caching. It neither accesses REMA accounts nor submits orders. No third-party keys are embedded. The endpoint can change, and the app falls back to manual entry and explicitly estimated prices when it does. Verify the shop's actual offers before shopping.
+
+Meal descriptions and times are approximate; check labels for allergens and dietary needs. No medical or dietary claims are made. Use appropriately sized portions and follow package cooking instructions and safe food handling.
