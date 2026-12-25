@@ -82,10 +82,18 @@ test('offline next week retains valid cached prices and never requires a live ca
   assert.equal(after.snapshot,oldSnapshot);assert.equal(after.plan.length,5);
 });
 test('previous recipes are discouraged, not prohibited when constraints leave few choices or a dinner is pinned',()=>{
-  const before=state(),settings={...before.settings,date:'2027-01-01',firstDinnerDate:'2027-01-03'},history=[{startDate:'2026-12-27',recipes:plan}];
+  const before=state(),settings={...before.settings,date:'2027-01-01',firstDinnerDate:'2027-01-03',total:45},history=[{startDate:'2026-12-27',recipes:plan}];
   const next=generatePlan(settings,[],17,['lemon-chicken'],history);
   assert.ok(next.includes('lemon-chicken'));assert.ok(next.filter(id=>!plan.includes(id)).length>=4);
   const restricted={...settings,avoided:recipes.filter(r=>!plan.includes(r.id)).map(r=>r.id)};
   assert.deepEqual(new Set(generatePlan(restricted,[],17,[],history)),new Set(plan));
   assert.ok(alternatives(next,next[0],settings,[],history).length>0);
+});
+
+test('timing update does not overwrite existing saved household limits or the current plan',()=>{
+  const before=state();before.settings.active=15;before.settings.total=30;
+  const after=upgradeState(before);
+  assert.equal(after.settings.active,15);assert.equal(after.settings.total,30);
+  assert.deepEqual(after.plan,before.plan);assert.deepEqual(after.checked,before.checked);
+  assert.equal(freshState().settings.active,20);assert.equal(freshState().settings.total,40);
 });

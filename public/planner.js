@@ -1,5 +1,5 @@
 import { ingredients, recipes } from './recipes.js';
-export const defaultSettings = () => {const date=localDate();return {people:4,dinners:5,budget:550,active:15,total:30,date,firstDinnerDate:date,favorite:[],avoided:[]};};
+export const defaultSettings = () => {const date=localDate();return {people:4,dinners:5,budget:550,active:20,total:40,date,firstDinnerDate:date,favorite:[],avoided:[]};};
 export function localDate(d=new Date()) {return new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Copenhagen',year:'numeric',month:'2-digit',day:'2-digit'}).format(d)}
 export const money = n => new Intl.NumberFormat('da-DK',{maximumFractionDigits:2,minimumFractionDigits:0}).format(n)+' kr.';
 const recipeIndex=new Map(recipes.map(r=>[r.id,r]));

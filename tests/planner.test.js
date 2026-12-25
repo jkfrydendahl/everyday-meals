@@ -8,16 +8,16 @@ test('matches both advertised and regular prices within their dated periods',()=
 test('merges quantities and rounds to full packages',()=>{const b=buildBasket(['lemon-chicken','chicken-wraps'],4,[deal],date);const x=b.find(x=>x.key==='chicken');assert.equal(x.qty,1000);assert.equal(x.packs,2);assert.equal(x.cost,50);assert.equal(b.filter(x=>x.key==='chicken').length,1);});
 test('expired offers and max quantity are handled',()=>{assert.equal(inPeriod(deal,'2026-12-27'),false);assert.equal(packCost({...deal,max:1,overPrice:45},2),70);assert.equal(packCost({...deal,max:1},2),Infinity);assert.equal(buildBasket(['lemon-chicken'],4,[deal],'2026-12-27').find(x=>x.key==='chicken').source,'Estimate');});
 test('manual offer validation',()=>{assert.equal(validateOffer(deal).source,'Manual');assert.throws(()=>validateOffer({...deal,price:-1}));assert.throws(()=>validateOffer({...deal,unit:'ml'}));assert.throws(()=>validateOffer({...deal,until:'2026-02-31'}));});
-test('generates five distinct dinners with pin, time, favourite and exclusion support',()=>{const pref={...s,avoided:['chicken-wraps'],favorite:['tuna-pasta']};const ids=generatePlan(pref,[deal],42,['lemon-chicken']);assert.equal(ids.length,5);assert.equal(new Set(ids).size,5);assert.ok(ids.includes('lemon-chicken'));assert.ok(!ids.includes('chicken-wraps'));const types=ids.map(id=>recipes.find(r=>r.id===id).type);assert.ok(types.includes('Fish'));assert.ok(types.includes('Vegetarian'));assert.ok(ids.every(id=>recipes.find(r=>r.id===id).active<=15));const m=metrics(ids,pref,[deal]);assert.ok(m.total>0);assert.equal(m.total,Math.round(m.basket.reduce((a,b)=>a+b.cost,0)*100)/100);assert.ok(alternatives(ids,ids[0],pref,[deal]).every(r=>!ids.includes(r.id)));});
+test('generates five distinct dinners with pin, time, favourite and exclusion support',()=>{const pref={...s,avoided:['chicken-wraps'],favorite:['tuna-pasta']};const ids=generatePlan(pref,[deal],42,['chicken-rice']);assert.equal(ids.length,5);assert.equal(new Set(ids).size,5);assert.ok(ids.includes('chicken-rice'));assert.ok(!ids.includes('chicken-wraps'));const types=ids.map(id=>recipes.find(r=>r.id===id).type);assert.ok(types.includes('Fish'));assert.ok(types.includes('Vegetarian'));assert.ok(ids.every(id=>{const r=recipes.find(r=>r.id===id);return r.active<=pref.active&&r.total<=pref.total;}));const m=metrics(ids,pref,[deal]);assert.ok(m.total>0);assert.equal(m.total,Math.round(m.basket.reduce((a,b)=>a+b.cost,0)*100)/100);assert.ok(alternatives(ids,ids[0],pref,[deal]).every(r=>!ids.includes(r.id)));});
 test('plan can generate seven dinners, but cannot shrink portions to satisfy budget',()=>{const pref={...s,dinners:7,budget:150,people:6};const ids=generatePlan(pref,[],12);assert.equal(ids.length,7);assert.ok(metrics(ids,pref,[]).total>150);});
 
-test('catalogue has 100 distinct Danish family recipes within default time limits',()=>{
+test('catalogue has 100 distinct Danish family recipes with practical time estimates',()=>{
   assert.equal(recipes.length,100);
   assert.equal(new Set(recipes.map(r=>r.id)).size,100);
   assert.equal(new Set(recipes.map(r=>r.name)).size,100);
   const counts=Object.fromEntries(['Chicken','Pork','Beef','Fish','Vegetarian'].map(t=>[t,recipes.filter(r=>r.type===t).length]));
   assert.deepEqual(counts,{Chicken:20,Pork:15,Beef:15,Fish:20,Vegetarian:30});
-  for(const r of recipes){assert.ok(r.active<=15&&r.total<=30,r.id);assert.ok(r.steps.length>=2,r.id);}
+  for(const r of recipes){assert.ok(r.active>=10&&r.active<=30&&r.total>=r.active&&r.total<=60&&r.active%5===0&&r.total%5===0,r.id);assert.ok(r.steps.length>=2,r.id);}
 });
 test('real regular prices supersede cheaper fallback estimates and do not count as offers',()=>{
   const regular={...deal,id:'normal',price:80,source:'REMA regular'};
@@ -63,4 +63,22 @@ test('matches produce, organic groceries and campaigns but rejects prepared, pre
 test('rejects malformed or undated catalogue prices',()=>{
   const p={id:1,name:'KYLLINGEBRYSTFILET',underline:'500 GR.',department:{name:'Kød, fisk & fjerkræ'},prices:[null,{price:25,is_advertised:true,starting_at:123,ending_at:'2026-12-26'},{price:30,is_advertised:true,starting_at:'2026-12-20'},{price:0,is_advertised:false,starting_at:'2026-12-20',ending_at:'2026-12-25'}]};
   assert.deepEqual(normalizeProducts([p],date),[]);
+});
+
+test('recalibrated time estimates retain genuinely quick meals and exclude lengthy preparation from tight limits',()=>{
+  const defaults=defaultSettings();
+  assert.equal(defaults.active,20);assert.equal(defaults.total,40);
+  const lookup=id=>recipes.find(r=>r.id===id);
+  assert.deepEqual([lookup('lemon-chicken').active,lookup('lemon-chicken').total],[20,45]);
+  assert.deepEqual([lookup('pork-meatballs').active,lookup('pork-meatballs').total],[30,45]);
+  assert.deepEqual([lookup('salmon-potatoes').active,lookup('salmon-potatoes').total],[20,40]);
+  assert.deepEqual([lookup('chicken-wok').active,lookup('chicken-wok').total],[15,25]);
+  const quick={...defaults,active:15,total:30};
+  const pool=recipes.filter(r=>r.active<=quick.active&&r.total<=quick.total);
+  assert.ok(pool.length>=7);
+  for(const t of ['Chicken','Pork','Beef','Fish','Vegetarian'])assert.ok(pool.some(r=>r.type===t),t);
+  const ids=generatePlan({...quick,dinners:7},[],42,['lemon-chicken']);
+  assert.ok(!ids.includes('lemon-chicken'));
+  assert.ok(ids.every(id=>pool.some(r=>r.id===id)));
+  assert.ok(recipes.filter(r=>r.active<=defaults.active&&r.total<=defaults.total).length>=50);
 });
