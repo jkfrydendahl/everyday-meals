@@ -1,4 +1,4 @@
-import { ingredients, recipes } from './recipes.js?v=0.5.2';
+import { ingredients, recipes } from './recipes.js?v=0.5.3';
 export const PRICE_MAPPING_VERSION=4;
 export const MAX_TOTAL_TIME=120;
 export const defaultSettings = () => {const date=localDate();return {people:4,dinners:7,budget:550,active:30,total:45,date,firstDinnerDate:date,favorite:[],avoided:[]};};

@@ -90,3 +90,13 @@ test('joining, refreshing and synchronizing across catalogue versions preserves 
     for(const [name,descriptor] of Object.entries(old)){if(descriptor)Object.defineProperty(globalThis,name,descriptor);else delete globalThis[name];}
   }
 });
+
+test('PWA home-screen name uses Everyday Meals on all platforms',()=>{
+  const read=name=>fs.readFileSync(new URL('../public/'+name,import.meta.url),'utf8');
+  const manifest=JSON.parse(read('manifest.webmanifest'));
+  assert.equal(manifest.name,'Everyday Meals');
+  assert.equal(manifest.short_name,manifest.name);
+  assert.match(read('index.html'),/<meta name="apple-mobile-web-app-title" content="Everyday Meals">/);
+  const vercel=JSON.parse(fs.readFileSync(new URL('../vercel.json',import.meta.url)));
+  assert.ok(vercel.headers.some(rule=>rule.source==='/manifest.webmanifest'&&rule.headers.some(h=>h.key==='Cache-Control'&&h.value.includes('must-revalidate'))));
+});
