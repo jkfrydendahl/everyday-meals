@@ -1,6 +1,6 @@
 # Everyday Meals
 
-A small mobile-first PWA for planning family dinners around REMA 1000 Denmark offers. English interface and recipes, Danish grocery names. No paid AI service required.
+A small mobile-first PWA for planning family dinners around REMA 1000 Denmark offers. English interface, Danish recipe titles, cooking instructions and grocery names. No paid AI service required.
 
 ## What the first version does
 
