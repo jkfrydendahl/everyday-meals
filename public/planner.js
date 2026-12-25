@@ -2,7 +2,8 @@ import { ingredients, recipes } from './recipes.js';
 export const defaultSettings = () => ({people:4, dinners:5, budget:550, active:15,total:30, date:localDate(), favorite:[], avoided:[]});
 export function localDate(d=new Date()) {return new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Copenhagen',year:'numeric',month:'2-digit',day:'2-digit'}).format(d)}
 export const money = n => new Intl.NumberFormat('da-DK',{maximumFractionDigits:2,minimumFractionDigits:0}).format(n)+' kr.';
-export const recipeById = id => recipes.find(r=>r.id===id);
+const recipeIndex=new Map(recipes.map(r=>[r.id,r]));
+export const recipeById = id => recipeIndex.get(id);
 export function validDate(d) { return typeof d==='string' && /^\d{4}-\d{2}-\d{2}$/.test(d) && Number.isFinite(Date.parse(d)) && new Date(d+'T00:00:00Z').toISOString().slice(0,10)===d; }
 export const inPeriod = (o,date) => validDate(date) && (!o.from || date>=o.from) && (!o.until || date<=o.until);
 export function parsePackage(underline='',name='') {
@@ -15,22 +16,56 @@ export function parsePackage(underline='',name='') {
   let u=m[2].replace(/\./g,'');
   return u==='kg'?{size:n*1000,unit:'g'}:u==='gr'||u==='g'?{size:n,unit:'g'}:['l','ltr','liter'].includes(u)?{size:n*1000,unit:'ml'}:u==='ml'?{size:n,unit:'ml'}:{size:n,unit:'pcs'};
 }
-export function matchIngredient(name,unit,department='') {
-  const n=String(name).toLowerCase().trim(); const d=String(department).toLowerCase();
-  if (/slik|drikke|personlig|hushold|kiosk|nonfood/.test(d))return null;
-  return Object.entries(ingredients).find(([id,i])=> i.unit===unit && new RegExp(i.match,'i').test(n) && !(i.reject&&new RegExp(i.reject,'i').test(n)) && (!(i.category==='Frozen') || d.includes('frost')))?.[0]??null;
+// Keep raw groceries separate from prepared dishes and other departments.
+const departments={
+  'Meat & fish':/^(kød, fisk & fjerkræ|frost|køl)$/i,
+  'Produce':/^frugt & grønt$/i,
+  'Frozen':/^frost$/i,
+  'Pantry':/^kolonial$/i,
+  'Dairy & eggs':/^(mejeri|ost m\.v\.|køl|kolonial)$/i,
+  'Bread':/^(brød & bavinchi|frost|kolonial)$/i
+};
+const matchers=Object.entries(ingredients).map(([id,i])=>({id,i,pattern:new RegExp(i.match,'i'),reject:i.reject?new RegExp(i.reject,'i'):null}));
+export function matchIngredient(name,unit,department='',underline='',packSize) {
+  const n=String(name).toLowerCase().trim().replace(/^(økologisk[e]?|øko\.?) +/,'');
+  const details=n+' '+String(underline).toLowerCase();
+  const d=String(department).trim();
+  return matchers.find(({id,i,pattern,reject})=>
+    i.unit===unit && departments[i.category]?.test(d) && pattern.test(n) &&
+    !(reject&&reject.test(details)) &&
+    // The catalogue includes dried pulses (400 g) and canned drained weights (240–252 g).
+    // Only confidently match the latter; do not treat dried pulses as ready to eat.
+    (!['chickpeas','beans','blackBeans'].includes(id)||(packSize>=150&&packSize<=300))
+  )?.id??null;
 }
+export function isOfferPrice(o){return o?.source==='REMA'||o?.source==='REMA campaign'||o?.source==='Manual';}
 export function normalizeProducts(products,date) {
   const result=[];
   for(const p of products) {
-    if(p.age_limit || p.is_weight_item || p.is_self_scale_item || !p.name)continue;
-    const pack=parsePackage(p.underline,p.name);if(!pack)continue;
-    const id=matchIngredient(p.name,pack.unit,p.department?.name);if(!id)continue;
-    const period=(p.prices||[]).filter(x=>x.is_advertised&&Number.isFinite(x.price)&&x.price>0&&inPeriod({from:x.starting_at?.slice(0,10),until:x.ending_at?.slice(0,10)},date)).sort((a,b)=>a.price-b.price)[0];
-    if(!period)continue;
-    result.push({id:`rema-${p.id}`,ingredientId:id,product:p.name,size:pack.size,unit:pack.unit,price:period.price,from:period.starting_at?.slice(0,10),until:period.ending_at?.slice(0,10),max:period.max_quantity??null,overPrice:period.price_over_max_quantity??null,source:'REMA'});
+    if(p.age_limit || p.is_weight_item || p.is_self_scale_item || p.is_batch_item || typeof p.name!=='string'||!p.name.trim()||p.name.length>100)continue;
+    const pack=parsePackage(p.underline,p.name);
+    if(!pack||pack.size>50000||(pack.unit==='pcs'&&!Number.isInteger(pack.size)))continue;
+    const id=matchIngredient(p.name,pack.unit,p.department?.name,p.underline,pack.size);if(!id)continue;
+    const periods=Array.isArray(p.prices)?p.prices:[];
+    for(const period of periods){
+      if(!period||typeof period.is_advertised!=='boolean')continue;
+      const from=typeof period.starting_at==='string'?period.starting_at.slice(0,10):null,until=typeof period.ending_at==='string'?period.ending_at.slice(0,10):null;
+      if(!validDate(from)||!validDate(until)||!inPeriod({from,until},date)||
+        !Number.isFinite(period.price)||period.price<=0||period.price>2000||period.deposit>0)continue;
+      if(period.max_quantity!=null&&(!Number.isInteger(period.max_quantity)||period.max_quantity<1))continue;
+      const source=period.is_advertised===true?'REMA':period.is_campaign===true?'REMA campaign':'REMA regular';
+      const overPrice=Number.isFinite(period.price_over_max_quantity)&&period.price_over_max_quantity>=0?period.price_over_max_quantity:null;
+      result.push({id:`rema-${p.id}-${source.replaceAll(' ','-')}-${from}`,ingredientId:id,product:p.name,size:pack.size,unit:pack.unit,price:period.price,from,until,max:period.max_quantity??null,overPrice,source});
+    }
   }
-  return result;
+  // Compact equivalent pack choices without throwing away larger packs or quantity-limited offers.
+  const unique=new Map();
+  for(const o of result){
+    const key=[o.ingredientId,o.size,o.source,o.max,o.overPrice].join('|');
+    const prev=unique.get(key);
+    if(!prev||o.price<prev.price)unique.set(key,o);
+  }
+  return [...unique.values()];
 }
 export function validateOffer(o) {
   if(!o || typeof o!=='object' || !ingredients[o.ingredientId])throw Error('Unknown ingredient ID. Choose an ingredient from the manual offer form.');
@@ -55,13 +90,14 @@ export function buildBasket(ids,people,offers,date){
     const base={id,ingredientId:id,product:i.name,size:i.size,unit:i.unit,price:i.price,source:'Estimate'};
     const options=[base,...offers.filter(o=>o.ingredientId===id && o.unit===i.unit&&inPeriod(o,date))];
     const evaluated=options.map(o=>{const packs=Math.ceil(qty/o.size);return{...o,packs,cost:packCost(o,packs),waste:packs*o.size-qty};}).filter(o=>Number.isFinite(o.cost));
-    // Prefer a verified deal when within 12% of the generic estimate. Otherwise use the cheaper estimate.
-    const match=evaluated.filter(o=>o.source!=='Estimate').sort((a,b)=>a.cost-b.cost||a.waste-b.waste)[0];
-    const chosen=match&&match.cost<=evaluated[0].cost*1.12?match:evaluated[0];
+    // Actual dated catalogue/manual prices take priority over a rough estimate, even when higher.
+    // Among actual packages, compare the cost of buying the full required quantity.
+    const real=evaluated.filter(o=>o.source!=='Estimate').sort((a,b)=>a.cost-b.cost||Number(isOfferPrice(b))-Number(isOfferPrice(a))||a.waste-b.waste);
+    const chosen=real[0]??evaluated[0];
     return {...chosen,key:id,ingredientId:id,name:i.name,category:i.category,qty};
   }).sort((a,b)=>a.category.localeCompare(b.category)||a.name.localeCompare(b.name,'da'));
 }
-export function metrics(ids,settings,offers){const basket=buildBasket(ids,settings.people,offers,settings.date); return {basket,total:Math.round(basket.reduce((s,x)=>s+x.cost,0)*100)/100,offerCount:basket.filter(x=>x.source!=='Estimate').length,estimateCount:basket.filter(x=>x.source==='Estimate').length,average:ids.length?Math.round(ids.reduce((s,id)=>s+recipeById(id).active,0)/ids.length):0};}
+export function metrics(ids,settings,offers){const basket=buildBasket(ids,settings.people,offers,settings.date); return {basket,total:Math.round(basket.reduce((s,x)=>s+x.cost,0)*100)/100,offerCount:basket.filter(isOfferPrice).length,regularCount:basket.filter(x=>x.source==='REMA regular').length,estimateCount:basket.filter(x=>x.source==='Estimate').length,average:ids.length?Math.round(ids.reduce((s,id)=>s+recipeById(id).active,0)/ids.length):0};}
 export function eligible(settings){return recipes.filter(r=>r.active<=settings.active&&r.total<=settings.total&&!settings.avoided.includes(r.id));}
 function mulberry32(a){return()=>{let t=a+=0x6D2B79F5;t=Math.imul(t^t>>>15,t|1);t^=t+Math.imul(t^t>>>7,t|61);return((t^t>>>14)>>>0)/4294967296;};}
 function evaluate(ids,s,offers,jitter){
@@ -72,7 +108,7 @@ function evaluate(ids,s,offers,jitter){
   const penalty=(vegetarian===0?40:0)+(fish===0?45:0)+Math.max(0,repeats-2)*12;
   const waste=m.basket.reduce((a,x)=>a+(x.waste/x.size),0);
   const fav=ids.filter(id=>s.favorite.includes(id)).length;
-  return over*2.6+m.total*.16+penalty+repeats*5+waste*1.6-m.offerCount*13-fav*6+jitter;
+  return over*2.6+m.total*.24+penalty+repeats*5+waste*1.6-m.offerCount*5+m.estimateCount*1.5-fav*6+jitter;
 }
 function orderMeals(ids){const pool=[...ids];let lastType='';const ordered=[];while(pool.length){let i=pool.findIndex(id=>recipeById(id).type!==lastType);if(i<0)i=0;let id=pool.splice(i,1)[0];lastType=recipeById(id).type;ordered.push(id);}return ordered;}
 export function generatePlan(s,offers=[],seed=Date.now(),locked=[]){

@@ -1,12 +1,66 @@
 import {test} from 'node:test';import assert from 'node:assert/strict';
-import {recipes,ingredients} from '../public/recipes.js';import {defaultSettings,parsePackage,normalizeProducts,buildBasket,generatePlan,metrics,validateOffer,inPeriod,packCost,alternatives} from '../public/planner.js';
+import {recipes,ingredients} from '../public/recipes.js';import {defaultSettings,parsePackage,normalizeProducts,buildBasket,generatePlan,metrics,validateOffer,inPeriod,packCost,alternatives,isOfferPrice} from '../public/planner.js';
 const date='2026-12-25',s={...defaultSettings(),date};
 const deal={id:'123',ingredientId:'chicken',product:'KYLLINGEBRYSTFILET',size:500,unit:'g',price:25,from:'2026-12-20',until:'2026-12-26',source:'REMA'};
 test('all recipes refer to valid ingredients and have meaningful quantities',()=>{for(const r of recipes){assert.ok(r.active<=r.total);for(const x of r.items){assert.ok(ingredients[x.id]);assert.ok(x.qty>0);}assert.ok(r.steps.length);}});
 test('parses Danish package sizes, rejects variable ranges',()=>{assert.deepEqual(parsePackage('1,5 KG. / REMA'),{size:1500,unit:'g'});assert.deepEqual(parsePackage('400 GR. / REMA'),{size:400,unit:'g'});assert.deepEqual(parsePackage('8 STK.'),{size:8,unit:'pcs'});assert.deepEqual(parsePackage('250 ML.'),{size:250,unit:'ml'});assert.equal(parsePackage('1-1,5 KG.'),null);});
-test('matches current advertised price only',()=>{const p={id:1,name:'KYLLINGEBRYSTFILET',underline:'500 GR.',department:{name:'Kød, fisk & fjerkræ'},prices:[{price:25,is_advertised:true,starting_at:'2026-12-20T00:00:00Z',ending_at:'2026-12-26T00:00:00Z'},{price:40,is_advertised:false,starting_at:'2026-12-27T00:00:00Z',ending_at:'2099-12-31T00:00:00Z'}]};assert.equal(normalizeProducts([p],date)[0].price,25);assert.equal(normalizeProducts([p],'2026-12-27').length,0);assert.equal(normalizeProducts([{...p,is_weight_item:true}],date).length,0);});
+test('matches both advertised and regular prices within their dated periods',()=>{const p={id:1,name:'KYLLINGEBRYSTFILET',underline:'500 GR.',department:{name:'Kød, fisk & fjerkræ'},prices:[{price:25,is_advertised:true,starting_at:'2026-12-20T00:00:00Z',ending_at:'2026-12-26T00:00:00Z'},{price:40,is_advertised:false,starting_at:'2026-12-27T00:00:00Z',ending_at:'2099-12-31T00:00:00Z'}]};assert.equal(normalizeProducts([p],date)[0].price,25);assert.equal(normalizeProducts([p],'2026-12-27')[0].price,40);assert.equal(normalizeProducts([p],'2026-12-27')[0].source,'REMA regular');assert.equal(normalizeProducts([p],'2026-12-19').length,0);assert.equal(normalizeProducts([{...p,is_weight_item:true}],date).length,0);});
 test('merges quantities and rounds to full packages',()=>{const b=buildBasket(['lemon-chicken','chicken-wraps'],4,[deal],date);const x=b.find(x=>x.key==='chicken');assert.equal(x.qty,1000);assert.equal(x.packs,2);assert.equal(x.cost,50);assert.equal(b.filter(x=>x.key==='chicken').length,1);});
 test('expired offers and max quantity are handled',()=>{assert.equal(inPeriod(deal,'2026-12-27'),false);assert.equal(packCost({...deal,max:1,overPrice:45},2),70);assert.equal(packCost({...deal,max:1},2),Infinity);assert.equal(buildBasket(['lemon-chicken'],4,[deal],'2026-12-27').find(x=>x.key==='chicken').source,'Estimate');});
 test('manual offer validation',()=>{assert.equal(validateOffer(deal).source,'Manual');assert.throws(()=>validateOffer({...deal,price:-1}));assert.throws(()=>validateOffer({...deal,unit:'ml'}));assert.throws(()=>validateOffer({...deal,until:'2026-02-31'}));});
 test('generates five distinct dinners with pin, time, favourite and exclusion support',()=>{const pref={...s,avoided:['chicken-wraps'],favorite:['tuna-pasta']};const ids=generatePlan(pref,[deal],42,['lemon-chicken']);assert.equal(ids.length,5);assert.equal(new Set(ids).size,5);assert.ok(ids.includes('lemon-chicken'));assert.ok(!ids.includes('chicken-wraps'));const types=ids.map(id=>recipes.find(r=>r.id===id).type);assert.ok(types.includes('Fish'));assert.ok(types.includes('Vegetarian'));assert.ok(ids.every(id=>recipes.find(r=>r.id===id).active<=15));const m=metrics(ids,pref,[deal]);assert.ok(m.total>0);assert.equal(m.total,Math.round(m.basket.reduce((a,b)=>a+b.cost,0)*100)/100);assert.ok(alternatives(ids,ids[0],pref,[deal]).every(r=>!ids.includes(r.id)));});
 test('plan can generate seven dinners, but cannot shrink portions to satisfy budget',()=>{const pref={...s,dinners:7,budget:150,people:6};const ids=generatePlan(pref,[],12);assert.equal(ids.length,7);assert.ok(metrics(ids,pref,[]).total>150);});
+
+test('catalogue has 100 distinct Danish family recipes within default time limits',()=>{
+  assert.equal(recipes.length,100);
+  assert.equal(new Set(recipes.map(r=>r.id)).size,100);
+  assert.equal(new Set(recipes.map(r=>r.name)).size,100);
+  const counts=Object.fromEntries(['Chicken','Pork','Beef','Fish','Vegetarian'].map(t=>[t,recipes.filter(r=>r.type===t).length]));
+  assert.deepEqual(counts,{Chicken:20,Pork:15,Beef:15,Fish:20,Vegetarian:30});
+  for(const r of recipes){assert.ok(r.active<=15&&r.total<=30,r.id);assert.ok(r.steps.length>=2,r.id);}
+});
+test('real regular prices supersede cheaper fallback estimates and do not count as offers',()=>{
+  const regular={...deal,id:'normal',price:80,source:'REMA regular'};
+  const basket=buildBasket(['lemon-chicken'],4,[regular],date);
+  assert.equal(basket.find(x=>x.key==='chicken').cost,80);
+  const m=metrics(['lemon-chicken'],s,[regular]);
+  assert.equal(m.regularCount,1);assert.equal(m.offerCount,0);assert.equal(m.estimateCount,4);
+  assert.equal(isOfferPrice(regular),false);
+  assert.equal(metrics(['lemon-chicken'],s,[regular,deal]).offerCount,1);
+});
+test('lowest actual full-pack cost wins, with a price estimate only if no usable catalogue pack exists',()=>{
+  const regular={...deal,id:'normal',size:500,price:45,source:'REMA regular'};
+  const smaller={...deal,id:'small',size:300,price:24};
+  assert.equal(buildBasket(['lemon-chicken'],4,[regular,smaller],date).find(x=>x.key==='chicken').id,'normal');
+  const limited={...deal,max:1,overPrice:null};
+  assert.equal(buildBasket(['lemon-chicken','chicken-wraps'],4,[regular,limited],date).find(x=>x.key==='chicken').cost,90);
+  assert.equal(buildBasket(['lemon-chicken','chicken-wraps'],4,[limited],date).find(x=>x.key==='chicken').source,'Estimate');
+});
+test('matches produce, organic groceries and campaigns but rejects prepared, preserved, dry and mismatched packs',()=>{
+  const price={price:10,is_advertised:false,is_campaign:false,starting_at:'2026-12-01',ending_at:'2027-01-01'};
+  const p=(id,name,underline,department,extra={})=>({id,name,underline,department:{name:department},prices:[price],...extra});
+  const list=[
+    p(1,'ØKO. CHAMPIGNON','200 GR.','Frugt & grønt'),
+    p(2,'RØD PEBER','1 STK.','Frugt & grønt'),
+    p(3,'RØDKÅL','690 GR.','Kolonial'), // jarred cabbage is not fresh
+    p(4,'FULDKORNSPASTA','200 GR. / MED GRØN PESTO OG KYLLING','Nemt & hurtigt'),
+    p(5,'COUSCOUS SALAT','200 GR.','Nemt & hurtigt'),
+    p(6,'KIKÆRTER','400 GR.','Kolonial'), // dry pulses
+    p(7,'KIKÆRTER','240 GR.','Kolonial'),
+    p(8,'FULDKORNSTORTILLAS','370 GR.','Kolonial'), // no confirmed piece count
+    p(9,'SOLSIKKE RUGBRØDSBLA','1 KG.','Kolonial'),
+    p(10,'BROCCOLIBLANDING','600 GR.','Frost'),
+    p(11,'BASMATI RIS','1 KG.','Kolonial'),
+    p(12,'KYLLINGEBRYSTFILET','450 GR.','Kød, fisk & fjerkræ',{prices:[{...price,is_campaign:true}]}),
+    p(13,'HVIDKÅL','1 KG. / VEJ SELV','Frugt & grønt',{is_weight_item:true}),
+    p(14,'RØDE SPLITLINSER','400 GR.','Kolonial')
+  ];
+  const matched=normalizeProducts(list,date);
+  assert.deepEqual(matched.map(x=>x.ingredientId),['mushrooms','pepper','chickpeas','rice','chicken','lentils']);
+  assert.equal(matched.find(x=>x.ingredientId==='chicken').source,'REMA campaign');
+  assert.equal(matched.find(x=>x.ingredientId==='chickpeas').size,240);
+});
+test('rejects malformed or undated catalogue prices',()=>{
+  const p={id:1,name:'KYLLINGEBRYSTFILET',underline:'500 GR.',department:{name:'Kød, fisk & fjerkræ'},prices:[null,{price:25,is_advertised:true,starting_at:123,ending_at:'2026-12-26'},{price:30,is_advertised:true,starting_at:'2026-12-20'},{price:0,is_advertised:false,starting_at:'2026-12-20',ending_at:'2026-12-25'}]};
+  assert.deepEqual(normalizeProducts([p],date),[]);
+});

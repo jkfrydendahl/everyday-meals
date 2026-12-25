@@ -2,13 +2,13 @@
 
 A small mobile-first PWA for planning family dinners around REMA 1000 Denmark offers. English interface, Danish recipe titles, cooking instructions and grocery names. No paid AI service required.
 
-## What the first version does
+## Features
 
 - Generate 3–7 distinct dinners for 1–8 servings, with an editable basket budget and time limits. Default: 5 dinners, four servings, 550 DKK, at most 15 minutes active and 30 minutes total.
-- 26 original recipes; choose favourites, exclude meals, swap or pin a dinner.
+- 100 original Danish recipes (20 chicken, 15 pork, 15 beef, 20 fish and 30 vegetarian); choose favourites, exclude meals, swap or pin a dinner.
 - Consolidate ingredients by grocery category, round up to actual pack quantities, apply offer quantity limits, and check off or mark groceries already at home.
-- Retrieve advertised prices from a public REMA catalogue endpoint, match them conservatively by ingredient and pack unit, and respect advertised validity dates. A matched package is only selected if reasonably competitive with the fallback estimate.
-- Manual per-ingredient offer entry and JSON import. Cached valid offers and generic price estimates are available when the catalogue cannot be reached. Offers are not guaranteed in every store. The advertised filter may not expose future offers yet; select the date on which you intend to buy the groceries.
+- Retrieve regular prices and advertised/campaign offers from the public REMA product catalogue, using date-valid price periods and conservative ingredient/pack matching. Always prefer a usable catalogue or manual package over a rough fallback estimate, even if the actual price is higher. Compare full-package costs; distinguish regular prices, offers, and estimates in the shopping list.
+- Manual per-ingredient offer entry and JSON import. Falls back to the advertised-only catalogue if the full catalogue is unavailable. Cached valid prices, manual offers, and generic price estimates remain available if the catalogue cannot be reached. Catalogue prices and availability are not guaranteed in every store; select the date on which you intend to buy the groceries.
 - Device-local persistence, an offline PWA shell, and optional shared household sync with a randomly generated 256-bit bearer key.
 
 The meal generator is a scored recipe-catalogue search, not an LLM. It prefers a mix of fish, vegetarian and meat-based dinners, shared ingredients, suitable offers and lower basket cost. A budget target does not reduce meal portions. There is no calorie or weight tracking.
@@ -24,7 +24,7 @@ npm run check
 npm run dev
 ```
 
-Open http://localhost:3000. The optional sync backend remains disabled without the environment variables below. The offers endpoint needs internet access. Offline tests mock HTTP/storage responses.
+Open http://localhost:3000. The optional sync backend remains disabled without the environment variables below. The price endpoint (still named /api/offers for compatibility) needs internet access. Offline tests mock HTTP/storage responses.
 
 ## Vercel deployment
 
@@ -51,12 +51,12 @@ In Settings → Offers → Import JSON, paste an array like:
 ]
 ```
 
-This is an illustrative schema, not a confirmed offer. Use g, ml or pcs according to the supported ingredient. The import form lists all supported IDs. Optional `max` and `overPrice` describe a promotion's purchase limit and subsequent unit price. Dates are inclusive; source is marked Manual. Non-offer prices are approximate baseline estimates; the displayed basket is not a guaranteed checkout price.
+This is an illustrative schema, not a confirmed offer. Use g, ml or pcs according to the supported ingredient. The import form lists all supported IDs. Optional `max` and `overPrice` describe a promotion's purchase limit and subsequent unit price. Dates are inclusive; source is marked Manual. Regular catalogue prices and manually confirmed offers are preferred over estimates. For canned chickpeas, kidney beans and black beans, enter the drained weight (typically around 240 g per tin, not the gross weight including liquid). Prices are approximate for unmatched ingredients; the displayed basket is not a guaranteed checkout price.
 
 ## Acknowledgements and limitations
 
 This independent project follows structural patterns from the author's `know-her-cycle`, `flow-state-chores-pwa`, and `dnd-encounter-generator` repositories. Per-project GitHub Copilot conventions come from `copilot-project-template`.
 
-REMA's product catalogue integration is community-documented and unofficial: see [mgjuhler/rema1000-dk/API.md](https://github.com/mgjuhler/rema1000-dk/blob/main/API.md). It uses only the public, unauthenticated, read-only advertised-product endpoint, with low-volume paginated requests and caching. It neither accesses REMA accounts nor submits orders. No third-party keys are embedded. The endpoint can change, and the app falls back to manual entry and explicitly estimated prices when it does. Verify the shop's actual offers before shopping.
+REMA's product catalogue integration is community-documented and unofficial: see [mgjuhler/rema1000-dk/API.md](https://github.com/mgjuhler/rema1000-dk/blob/main/API.md). It uses the public, unauthenticated, read-only products endpoint, with 500-product pages, bounded concurrency and caching; the advertised-only filter is used as a fallback. Prices are matched by ingredient, appropriate department, package unit, and dated price period. Variable-weight products and ambiguous piece counts are left as estimates rather than guessed. The regular-price catalogue cache is one hour in a warm server instance; API responses are CDN-cached, and clients retain their latest snapshot. It neither accesses REMA accounts nor submits orders. No third-party keys are embedded. The endpoint can change, and the app falls back to manual entry and explicitly estimated prices when it does. Verify the shop's actual offers before shopping.
 
-Meal descriptions and times are approximate; check labels for allergens and dietary needs. No medical or dietary claims are made. Use appropriately sized portions and follow package cooking instructions and safe food handling.
+Recipes have not been individually kitchen-tested. Timings assume ingredients are ready to cook, including any required thawing. Meal descriptions and times are approximate; check labels for allergens and dietary needs. No medical or dietary claims are made. Use appropriately sized portions and follow package cooking instructions and safe food handling.
