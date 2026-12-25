@@ -9,7 +9,7 @@ export function validateState(data){
   if(!data||typeof data!=='object'||data.schema!==1)throw Error('Invalid household data');
   const s=data.settings;
   const inRange=(v,a,b)=>Number.isInteger(v)&&v>=a&&v<=b;
-  if(!s||!inRange(s.people,1,8)||!inRange(s.dinners,3,7)||!inRange(s.budget,150,3000)||!inRange(s.active,10,30)||!inRange(s.total,15,60)||!validDate(s.date)||!strings(s.favorite)||!strings(s.avoided))throw Error('Invalid preferences');
+  if(!s||!inRange(s.people,1,8)||!inRange(s.dinners,3,7)||!inRange(s.budget,150,3000)||!inRange(s.active,10,30)||!inRange(s.total,15,60)||!validDate(s.date)||!strings(s.favorite,recipes.length)||!strings(s.avoided,recipes.length))throw Error('Invalid preferences');
   if(s.firstDinnerDate!==undefined&&(!validDate(s.firstDinnerDate)||s.date>s.firstDinnerDate))throw Error('Invalid dinner date');
   if(data.history!==undefined){
     if(!Array.isArray(data.history)||data.history.length>HISTORY_LIMIT)throw Error('Invalid meal history');

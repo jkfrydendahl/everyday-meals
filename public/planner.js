@@ -1,5 +1,5 @@
 import { ingredients, recipes } from './recipes.js';
-export const defaultSettings = () => {const date=localDate();return {people:4,dinners:7,budget:550,active:20,total:45,date,firstDinnerDate:date,favorite:[],avoided:[]};};
+export const defaultSettings = () => {const date=localDate();return {people:4,dinners:7,budget:550,active:30,total:45,date,firstDinnerDate:date,favorite:[],avoided:[]};};
 export function localDate(d=new Date()) {return new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Copenhagen',year:'numeric',month:'2-digit',day:'2-digit'}).format(d)}
 export const money = n => new Intl.NumberFormat('da-DK',{maximumFractionDigits:2,minimumFractionDigits:0}).format(n)+' kr.';
 const recipeIndex=new Map(recipes.map(r=>[r.id,r]));
@@ -55,7 +55,9 @@ const departments={
   'Frozen':/^frost$/i,
   'Pantry':/^kolonial$/i,
   'Dairy & eggs':/^(mejeri|ost m\.v\.|køl|kolonial)$/i,
-  'Bread':/^(brød & bavinchi|frost|kolonial)$/i
+  'Bread':/^(brød & bavinchi|frost|kolonial)$/i,
+  'Chilled':/^køl$/i,
+  'Plant-based':/^(kød, fisk & fjerkræ|frost|køl)$/i
 };
 const matchers=Object.entries(ingredients).map(([id,i])=>({id,i,pattern:new RegExp(i.match,'i'),reject:i.reject?new RegExp(i.reject,'i'):null}));
 export function matchIngredient(name,unit,department='',underline='',packSize) {
@@ -114,6 +116,9 @@ export function packCost(offer,count){
   if(offer.max!=null&&count>offer.max){if(!Number.isFinite(offer.overPrice))return Infinity; return offer.max*offer.price+(count-offer.max)*offer.overPrice;}
   return count*offer.price;
 }
+// Household shopping route: bread first, chilled extras just before dairy.
+export const SHOPPING_CATEGORY_ORDER=['Bread','Produce','Meat & fish','Plant-based','Pantry','Frozen','Chilled','Dairy & eggs'];
+const categoryRank=category=>{const rank=SHOPPING_CATEGORY_ORDER.indexOf(category);return rank<0?SHOPPING_CATEGORY_ORDER.length:rank;};
 export function buildBasket(ids,people,offers,date){
   const needed={};
   for(const id of ids){const r=recipeById(id);if(!r)continue;for(const item of r.items){needed[item.id]=(needed[item.id]||0)+item.qty*people/4;}}
@@ -127,7 +132,7 @@ export function buildBasket(ids,people,offers,date){
     const real=evaluated.filter(o=>o.source!=='Estimate').sort((a,b)=>a.cost-b.cost||Number(isOfferPrice(b))-Number(isOfferPrice(a))||a.waste-b.waste);
     const chosen=real[0]??evaluated[0];
     return {...chosen,key:id,ingredientId:id,name:i.name,category:i.category,qty};
-  }).sort((a,b)=>a.category.localeCompare(b.category)||a.name.localeCompare(b.name,'da'));
+  }).sort((a,b)=>categoryRank(a.category)-categoryRank(b.category)||a.category.localeCompare(b.category)||a.name.localeCompare(b.name,'da'));
 }
 export function metrics(ids,settings,offers){const basket=buildBasket(ids,settings.people,offers,settings.date); return {basket,total:Math.round(basket.reduce((s,x)=>s+x.cost,0)*100)/100,offerCount:basket.filter(isOfferPrice).length,regularCount:basket.filter(x=>x.source==='REMA regular').length,estimateCount:basket.filter(x=>x.source==='Estimate').length,average:ids.length?Math.round(ids.reduce((s,id)=>s+recipeById(id).active,0)/ids.length):0};}
 export function eligible(settings){return recipes.filter(r=>r.active<=settings.active&&r.total<=settings.total&&!settings.avoided.includes(r.id));}
@@ -143,7 +148,7 @@ function evaluate(ids,s,offers,jitter,recent=new Map()){
   const recency=ids.reduce((sum,id)=>sum+(recent.get(id)||0),0);
   // A small additional penalty avoids three or more dinners built around the same base.
   // Shared ingredients are still useful and the planner is never forced to reject a meal.
-  const formats=[['wraps','pita'],['pasta'],['rice'],['noodles'],['potato','sweetpotato'],['bulgur','couscous'],['rye']];
+  const formats=[['wraps','pita','naan','burgerBuns'],['pizzaDough'],['pasta','gnocchi'],['rice'],['noodles','riceNoodles'],['potato','sweetpotato'],['bulgur','couscous'],['rye']];
   const bases=ids.map(id=>{const items=recipeById(id).items.map(x=>x.id);return formats.findIndex(group=>group.some(x=>items.includes(x)));});
   const similar=formats.reduce((sum,_,index)=>sum+Math.max(0,bases.filter(b=>b===index).length-2)*7,0);
   return over*2.6+m.total*.24+penalty+repeats*5+waste*1.6-m.offerCount*5+m.estimateCount*1.5-fav*6+recency+similar+jitter;

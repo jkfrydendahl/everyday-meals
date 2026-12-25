@@ -1,4 +1,4 @@
-import {test} from 'node:test';import assert from 'node:assert/strict';import {defaultSettings} from '../public/planner.js';import {validKey,redisKey,validateState,readHousehold,writeHousehold,makeRedis} from '../server/household.js';
+import {test} from 'node:test';import {recipes} from '../public/recipes.js';import assert from 'node:assert/strict';import {defaultSettings} from '../public/planner.js';import {validKey,redisKey,validateState,readHousehold,writeHousehold,makeRedis} from '../server/household.js';
 const key='a'.repeat(64),data={schema:1,settings:defaultSettings(),plan:['lemon-chicken'],pinned:[],checked:[],onHand:[],manual:[],snapshot:null};
 function memoryRedis(){const db=new Map();return async(cmd,...args)=>{if(cmd==='GET')return db.get(args[0])||null;if(cmd==='EVAL'){const [script,n,key,expected,next]=args;const prev=db.get(key);if((prev?JSON.parse(prev).revision:0)!==Number(expected))return prev||'';db.set(key,next);return 'OK';}throw Error('unexpected command');};}
 test('household key is high entropy format and hashed for lookup',()=>{assert.ok(validKey(key));assert.equal(validKey('your-password'),false);assert.ok(!redisKey(key).includes(key));});
@@ -29,4 +29,10 @@ test('Redis supports Vercel Marketplace REST credentials and never combines unre
   const direct=makeRedis({UPSTASH_REDIS_REST_URL:'https://direct.redis.example',UPSTASH_REDIS_REST_TOKEN:'direct-test',KV_REST_API_URL:'https://test.redis.example',KV_REST_API_TOKEN:'write-test'},fetcher);
   await direct('GET','test-key');assert.equal(requests[1].url,'https://direct.redis.example');
   assert.equal(makeRedis({UPSTASH_REDIS_REST_URL:'https://direct.redis.example',KV_REST_API_TOKEN:'write-test'},fetcher),null);
+});
+
+test('households accept all catalogue favourites and new recipe IDs',()=>{
+  const expanded={...data,settings:{...data.settings,favorite:recipes.map(r=>r.id),avoided:[]},plan:['thigh-red-curry','plant-mince-gnocchi'],history:[{startDate:'2026-12-01',recipes:['plaice-fennel-potatoes']}]};
+  assert.equal(validateState(expanded),expanded);
+  assert.throws(()=>validateState({...expanded,settings:{...expanded.settings,favorite:[...expanded.settings.favorite,'extra']}}));
 });

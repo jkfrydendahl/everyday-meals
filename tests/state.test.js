@@ -96,5 +96,5 @@ test('timing update does not overwrite existing saved household limits or the cu
   assert.equal(after.settings.active,15);assert.equal(after.settings.total,30);
   assert.deepEqual(after.plan,before.plan);assert.deepEqual(after.checked,before.checked);
   assert.equal(after.settings.dinners,5);
-  assert.equal(freshState().settings.active,20);assert.equal(freshState().settings.total,45);assert.equal(freshState().settings.dinners,7);
+  assert.equal(freshState().settings.active,30);assert.equal(freshState().settings.total,45);assert.equal(freshState().settings.dinners,7);
 });
