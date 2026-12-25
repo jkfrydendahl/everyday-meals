@@ -44,3 +44,10 @@ test('shared plans save deliberate ingredient variants and reject duplicated rec
   assert.throws(()=>validateState({...next,plan:[variant,base]}),/Invalid plan/);
   assert.throws(()=>validateState({...next,history:[{startDate:'2026-12-20',recipes:[base,variant]}]}),/Invalid meal history/);
 });
+
+test('shared households can choose longer total time for whole-chicken recipes without changing the default',()=>{
+  assert.equal(defaultSettings().total,45);
+  const withRoast={...data,settings:{...data.settings,total:95},plan:['whole-chicken-roast']};
+  assert.equal(validateState(withRoast),withRoast);
+  assert.throws(()=>validateState({...withRoast,settings:{...withRoast.settings,total:121}}),/Invalid preferences/);
+});

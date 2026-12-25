@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import {metrics,buildBasket,defaultSettings} from '../public/planner.js';
+import {metrics,buildBasket,defaultSettings,PRICE_MAPPING_VERSION} from '../public/planner.js';
 import {freshState,stateMissingRecipeIds,upgradeState} from '../public/state.js';
 
 test('unavailable recipe IDs cannot silently produce a partial basket or throw a native TypeError',()=>{
@@ -28,6 +28,8 @@ test('release version is in the entrypoint, each module import and offline preca
     const text=read(name);for(const path of paths)assert.ok(text.includes(path+'?v='+version),name+': '+path);
   }
   assert.ok(read('sw.js').includes("VERSION='"+version+"'"));
+  const vercel=JSON.parse(fs.readFileSync(new URL('../vercel.json',import.meta.url)));
+  assert.equal(vercel.functions['api/*.js'].includeFiles,'public/recipes.js','Vercel must include versioned catalogue module in both API bundles');
   for(const path of ['app.js','planner.js','recipes.js','state.js','styles.css'])assert.ok(read('sw.js').includes("'"+path+"'"),path);
 });
 
@@ -35,7 +37,7 @@ test('release version is in the entrypoint, each module import and offline preca
 test('joining, refreshing and synchronizing across catalogue versions preserves the exact household',async()=>{
   const state=freshState(),key='a'.repeat(64),nodes=new Map(),handlers={},requests=[];
   state.plan=['lemon-chicken','tuna-pasta','chickpea-curry'];state.checked=['chicken'];
-  state.snapshot={date:state.settings.date,fetchedAt:new Date().toISOString(),mappingVersion:3,catalogueMode:'full',offers:[]};
+  state.snapshot={date:state.settings.date,fetchedAt:new Date().toISOString(),mappingVersion:PRICE_MAPPING_VERSION,catalogueMode:'full',offers:[]};
   const node=selector=>{
     if(!nodes.has(selector))nodes.set(selector,{innerHTML:'',textContent:'',open:false,dataset:{},classList:{toggle(){},add(){},remove(){}},addEventListener(){},showModal(){this.open=true},close(){this.open=false}});
     return nodes.get(selector);

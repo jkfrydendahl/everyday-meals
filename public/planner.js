@@ -1,5 +1,6 @@
-import { ingredients, recipes } from './recipes.js?v=0.5.1';
-export const PRICE_MAPPING_VERSION=3;
+import { ingredients, recipes } from './recipes.js?v=0.5.2';
+export const PRICE_MAPPING_VERSION=4;
+export const MAX_TOTAL_TIME=120;
 export const defaultSettings = () => {const date=localDate();return {people:4,dinners:7,budget:550,active:30,total:45,date,firstDinnerDate:date,favorite:[],avoided:[]};};
 export function localDate(d=new Date()) {return new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Copenhagen',year:'numeric',month:'2-digit',day:'2-digit'}).format(d)}
 export const money = n => new Intl.NumberFormat('da-DK',{maximumFractionDigits:2,minimumFractionDigits:0}).format(n)+' kr.';
