@@ -1,4 +1,4 @@
-import { ingredients, recipes } from './recipes.js?v=0.6.1';
+import { ingredients, recipes } from './recipes.js?v=0.6.2';
 export const PRICE_MAPPING_VERSION=7;
 export const MAX_TOTAL_TIME=120;
 export const defaultSettings = () => {const date=localDate();return {people:4,dinners:7,budget:550,active:30,total:45,date,firstDinnerDate:date,favorite:[],avoided:[]};};
@@ -187,6 +187,8 @@ export function packCost(offer,count){
 // Household shopping route: bread first, chilled extras just before dairy.
 export const SHOPPING_CATEGORY_ORDER=['Bread','Produce','Meat & fish','Plant-based','Pantry','Frozen','Chilled','Dairy & eggs'];
 const categoryRank=category=>{const rank=SHOPPING_CATEGORY_ORDER.indexOf(category);return rank<0?SHOPPING_CATEGORY_ORDER.length:rank;};
+// Reuse this route and Danish alphabetical order in every grocery list.
+export const compareShoppingItems=(a,b)=>categoryRank(a.category)-categoryRank(b.category)||a.category.localeCompare(b.category)||a.name.localeCompare(b.name,'da');
 // Round the amount for each dinner once. The recipe and daily/weekly lists agree,
 // including whole items (eggs, tortillas, kits) at non-four-person serving counts.
 export function scaledQuantity(item,people){
@@ -286,7 +288,7 @@ function basketFor(ids,people,price){
 }
 export function buildBasket(ids,people,offers,date){
   if(missingRecipeIds(ids).length)throw Error('Update the app to load all recipes before calculating the shopping list.');
-  return basketFor(ids,people,priceLookup(offers,date)).sort((a,b)=>categoryRank(a.category)-categoryRank(b.category)||a.category.localeCompare(b.category)||a.name.localeCompare(b.name,'da'));
+  return basketFor(ids,people,priceLookup(offers,date)).sort(compareShoppingItems);
 }
 export function metrics(ids,settings,offers){
   const missing=missingRecipeIds(ids);

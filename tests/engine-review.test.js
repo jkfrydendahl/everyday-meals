@@ -1,5 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import {ingredients,recipes} from '../public/recipes.js';
 import {buildBasket,normalizeProducts,optimizePacks,metrics,recipeRequirements,scaledQuantity,localDate,addDays,defaultSettings,generatePlan,PRICE_MAPPING_VERSION,recipeById} from '../public/planner.js';
 import {freshState,availablePrices,requirementsFor,reconcileOnHand,todayDinner,clearHistory} from '../public/state.js';
@@ -138,10 +139,14 @@ test('app renders today, confirms and syncs history clearing, waits for date-val
   const state=freshState(),key='b'.repeat(64),nodes=new Map(),handlers={},requests=[];
   const today=localDate(),tomorrow=addDays(today,1);
   state.settings={...state.settings,dinners:3,date:addDays(today,-1),firstDinnerDate:today};
-  state.plan=['shakshuka','hummus-wraps','lemon-chicken'];
+  state.plan=['shakshuka','fish-fingers-fries','lemon-chicken'];
   state.history=[{startDate:addDays(today,-7),recipes:['pork-tacos','chicken-wraps']}];
   state.pinned=['lemon-chicken'];state.checked=['tomato'];state.onHand=['eggs'];
-  state.snapshot={date:state.settings.date,fetchedAt:new Date().toISOString(),mappingVersion:PRICE_MAPPING_VERSION,catalogueMode:'full',offers:[]};
+  const eggPrice={ingredientId:'eggs',product:'Æg',size:10,unit:'pcs',from:state.settings.date,until:state.settings.date};
+  state.snapshot={date:state.settings.date,fetchedAt:new Date().toISOString(),mappingVersion:PRICE_MAPPING_VERSION,catalogueMode:'full',offers:[
+    {...eggPrice,id:'egg-offer',price:15,source:'REMA'},
+    {...eggPrice,id:'egg-regular',price:25,source:'REMA regular'}
+  ]};
   const node=selector=>{
     if(!nodes.has(selector))nodes.set(selector,{innerHTML:'',textContent:'',open:false,dataset:{},classList:{toggle(){},add(){},remove(){}},addEventListener(){},showModal(){this.open=true},close(){this.open=false}});
     return nodes.get(selector);
@@ -176,8 +181,25 @@ test('app renders today, confirms and syncs history clearing, waits for date-val
     let todayPanel=node('#main').innerHTML.split('class="aside-card today-card"')[1].split('Simple by design')[0];
     assert.match(todayPanel,/Today’s ingredients/);
     assert.ok(todayPanel.includes(recipeById('shakshuka').name));
-    assert.ok(!todayPanel.includes(recipeById('hummus-wraps').name));
+    assert.ok(!todayPanel.includes(recipeById('fish-fingers-fries').name));
     assert.match(todayPanel,/Open shopping list/);
+    const html=node('#main').innerHTML;
+    assert.ok(html.indexOf('Dinner plan')<html.indexOf('Today’s ingredients'));
+    assert.deepEqual([...todayPanel.matchAll(/<div class="aside-item"><span>([^<]+)<\/span>/g)].map(m=>m[1]),
+      buildBasket(['shakshuka'],state.settings.people,[],state.settings.date).map(b=>b.name));
+    assert.ok(html.includes(recipeById('fish-fingers-fries').name));
+    assert.doesNotMatch(html,/>Convenience<\/span>/);
+    const top=html.split('plan-price-notice')[1].split('</div>')[0],details=html.split('Simple by design')[1];
+    assert.match(top,/REMA: 1 matched ingredient\. 1 on offer\./);
+    assert.match(top,/Refresh prices/);
+    assert.doesNotMatch(top,/fallback estimates|Savings vs known/);
+    assert.match(details,/fallback estimates/);assert.match(details,/Savings vs known non-offer packs/);
+    click('tab','recipes');assert.doesNotMatch(node('#main').innerHTML,/ · Convenience/);
+    assert.match(node('#main').innerHTML,/Convenience meals/); // filter stays available
+    click('tab','settings');assert.match(node('#main').innerHTML,/REMA catalogue: 1 ingredient matches for/);
+    assert.match(node('#main').innerHTML,/Savings vs known non-offer packs/);
+    assert.match(node('#main').innerHTML,/fallback estimates/);
+    click('tab','plan');
     // History cancellation is a no-op; confirmation persists/syncs only history.
     click('history');assert.match(node('#modal-content').innerHTML,/Clear history/);
     assert.match(node('#modal-content').innerHTML,/history-meal/);
@@ -211,4 +233,11 @@ test('app renders today, confirms and syncs history clearing, waits for date-val
   }finally{
     for(const [name,descriptor] of Object.entries(old)){if(descriptor)Object.defineProperty(globalThis,name,descriptor);else delete globalThis[name];}
   }
+});
+
+// The mobile nav must include safe-area clearance, and the daily card must follow the plan.
+test('mobile layout keeps bottom clearance and does not reorder the daily card',()=>{
+  const css=fs.readFileSync(new URL('../public/styles.css',import.meta.url),'utf8');
+  assert.match(css,/\.shell\{padding:25px 14px calc\(112px \+ env\(safe-area-inset-bottom,0px\)\)\}/);
+  assert.doesNotMatch(css,/today-card\{order:-/);
 });
