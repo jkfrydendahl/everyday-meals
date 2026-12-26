@@ -37,3 +37,13 @@ dialog[data-mode="history"] .modal-content{display:flex;flex-direction:column;ma
 .plan-price-notice{align-items:center}
 .plan-price-notice .btn{flex:none}
 .price-details{display:grid;gap:8px}
+
+/* Let long meal names wrap without shrinking or breaking the action button. */
+.swap-item>div{flex:1;min-width:0;overflow-wrap:anywhere}
+.swap-item>.btn{flex:none;white-space:nowrap;overflow-wrap:normal}
+.swap-section{margin-top:22px}
+.swap-section .section-title{font-size:18px;margin-bottom:10px}
+.swap-item .swap-warning{color:var(--danger);margin-top:4px}
+.swap-count{font-size:13px;margin:10px 0 0}
+.swap-more{margin-top:14px;text-align:center}
+.swap-more[hidden]{display:none}

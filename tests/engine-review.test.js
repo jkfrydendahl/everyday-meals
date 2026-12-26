@@ -138,7 +138,7 @@ test('all cabbage recipes explicitly explain compatible substitutions in Danish'
 test('app renders today, confirms and syncs history clearing, waits for date-valid prices, and rejects concurrent edits',async()=>{
   const state=freshState(),key='b'.repeat(64),nodes=new Map(),handlers={},requests=[];
   const today=localDate(),tomorrow=addDays(today,1);
-  state.settings={...state.settings,dinners:3,date:addDays(today,-1),firstDinnerDate:today};
+  state.settings={...state.settings,dinners:3,date:addDays(today,-1),firstDinnerDate:today,avoided:['whole-chicken-roast']};
   state.plan=['shakshuka','fish-fingers-fries','lemon-chicken'];
   state.history=[{startDate:addDays(today,-7),recipes:['pork-tacos','chicken-wraps']}];
   state.pinned=['lemon-chicken'];state.checked=['tomato'];state.onHand=['eggs'];
@@ -204,6 +204,24 @@ test('app renders today, confirms and syncs history clearing, waits for date-val
     assert.match(node('#main').innerHTML,/Savings vs known non-offer packs/);
     assert.match(node('#main').innerHTML,/fallback estimates/);
     click('tab','plan');
+    // Recommended swaps retain their priority; the manual catalogue includes all recipes.
+    click('swap','shakshuka');
+    const swapHtml=node('#modal-content').innerHTML;
+    assert.ok(swapHtml.indexOf('Recommended swaps')<swapHtml.indexOf('Search all recipes'));
+    assert.match(swapHtml,/Search 250 recipes/);
+    const search=value=>handlers.input({target:{id:'swap-search',value}});
+    const results=()=>node('#swap-results').innerHTML;
+    assert.equal(node('#swap-count').textContent,'250 recipes · showing 12');
+    click('swap-more');assert.equal(node('#swap-count').textContent,'250 recipes · showing 24');
+    search(recipeById('shakshuka').name);assert.match(results(),/Current dinner/);assert.match(results(),/disabled>Choose/);
+    search(recipeById('fish-fingers-fries').name);assert.match(results(),/Already planned/);
+    click('swap-select','shakshuka|fish-fingers-fries');assert.deepEqual(read(),state);
+    search('HEL OVNSTEGT KYLLING');assert.match(results(),/whole-chicken-roast/);
+    assert.match(results(),/Exceeds your time limits · Excluded from automatic plans/);
+    click('swap-select','shakshuka|whole-chicken-roast');assert.deepEqual(read(),state); // declined override
+    search('grønne bønner');assert.match(results(),/recipe|swap-item/);
+    search('xyz-no-recipe');assert.match(results(),/No recipes match/);assert.equal(node('#swap-more').hidden,true);
+    click('close');
     // History cancellation is a no-op; confirmation persists/syncs only history.
     click('history');assert.match(node('#modal-content').innerHTML,/Clear history/);
     assert.match(node('#modal-content').innerHTML,/history-meal/);
@@ -234,6 +252,19 @@ test('app renders today, confirms and syncs history clearing, waits for date-val
     click('tab','settings');submit({date:delayed,firstDinnerDate:delayed,dinners:5});await settle();
     priceRejecter(Error('offline'));await settle();await settle();
     assert.equal(read().settings.date,delayed);assert.equal(read().plan.length,5);assert.match(node('#main').innerHTML,/Could not refresh REMA prices/);
+    // An intentional override updates the actual household dinner and shopping basket.
+    click('tab','plan');const replaced=read().pinned[0],beforeSwap=read();
+    click('swap',replaced);search('hel ovnstegt kylling');
+    assert.match(results(),/whole-chicken-roast/);
+    answer=true;click('swap-select',replaced+'|whole-chicken-roast');await settle();
+    const afterSwap=read();
+    assert.deepEqual(afterSwap.plan,beforeSwap.plan.map(id=>id===replaced?'whole-chicken-roast':id));
+    assert.deepEqual(afterSwap.pinned,beforeSwap.pinned.filter(id=>id!==replaced));
+    assert.deepEqual(afterSwap.checked,[]);assert.deepEqual(afterSwap.settings,beforeSwap.settings);
+    assert.deepEqual(shared,afterSwap);assert.equal(node('#modal').open,false);
+    assert.match(node('#main').innerHTML,/Some planned meals exceed your time limits/);
+    click('tab','shopping');assert.ok(node('#main').innerHTML.includes(ingredients.wholeChicken.name));
+
   }finally{
     for(const [name,descriptor] of Object.entries(old)){if(descriptor)Object.defineProperty(globalThis,name,descriptor);else delete globalThis[name];}
   }
@@ -244,4 +275,6 @@ test('mobile layout keeps bottom clearance and does not reorder the daily card',
   const css=fs.readFileSync(new URL('../public/styles.css',import.meta.url),'utf8');
   assert.match(css,/\.shell\{padding:25px 14px calc\(112px \+ env\(safe-area-inset-bottom,0px\)\)\}/);
   assert.doesNotMatch(css,/today-card\{order:-/);
+  assert.match(css,/\.swap-item>div\{flex:1;min-width:0;overflow-wrap:anywhere\}/);
+  assert.match(css,/\.swap-item>\.btn\{flex:none;white-space:nowrap;overflow-wrap:normal\}/);
 });
