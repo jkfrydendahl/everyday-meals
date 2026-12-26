@@ -145,7 +145,9 @@ test('app renders today, confirms and syncs history clearing, waits for date-val
   const eggPrice={ingredientId:'eggs',product:'Æg',size:10,unit:'pcs',from:state.settings.date,until:state.settings.date};
   state.snapshot={date:state.settings.date,fetchedAt:new Date().toISOString(),mappingVersion:PRICE_MAPPING_VERSION,catalogueMode:'full',offers:[
     {...eggPrice,id:'egg-offer',price:15,source:'REMA'},
-    {...eggPrice,id:'egg-regular',price:25,source:'REMA regular'}
+    {...eggPrice,id:'egg-regular',price:25,source:'REMA regular'},
+    {...eggPrice,id:'passata-offer',ingredientId:'passata',product:'Passata',size:500,unit:'g',price:40,source:'REMA'},
+    {...eggPrice,id:'passata-regular',ingredientId:'passata',product:'Passata',size:500,unit:'g',price:10,source:'REMA regular'}
   ]};
   const node=selector=>{
     if(!nodes.has(selector))nodes.set(selector,{innerHTML:'',textContent:'',open:false,dataset:{},classList:{toggle(){},add(){},remove(){}},addEventListener(){},showModal(){this.open=true},close(){this.open=false}});
@@ -187,20 +189,23 @@ test('app renders today, confirms and syncs history clearing, waits for date-val
     assert.match(todayPanel,/Open shopping list/);
     const html=node('#main').innerHTML;
     assert.ok(html.indexOf('Dinner plan')<html.indexOf('Today’s ingredients'));
-    assert.deepEqual([...todayPanel.matchAll(/<div class="aside-item"><span>([^<]+)<\/span>/g)].map(m=>m[1]),
-      buildBasket(['shakshuka'],state.settings.people,[],state.settings.date).map(b=>b.name));
+    const dailyRows=[...todayPanel.matchAll(/<div class="aside-item"><span class="today-ingredient-name">([^<]+?)(?: <span class="tag">([^<]+)<\/span>)?<\/span>/g)];
+    assert.deepEqual(dailyRows.map(m=>m[1]),buildBasket(['shakshuka'],state.settings.people,[],state.settings.date).map(b=>b.name));
+    // Only the offer actually selected for the weekly basket is shown, not every available promotion.
+    assert.deepEqual(dailyRows.filter(m=>m[2]).map(m=>[m[1],m[2]]),[[ingredients.eggs.name,'Offer']]);
+    assert.ok(dailyRows.find(m=>m[1]===ingredients.passata.name&&!m[2]));
     assert.ok(html.includes(recipeById('fish-fingers-fries').name));
     assert.doesNotMatch(html,/>Convenience<\/span>/);
     const top=html.split('plan-price-notice')[1].split('</div>')[0],details=html.split('Simple by design')[1];
     const [year,month,day]=localDate(new Date(state.snapshot.fetchedAt)).split('-');
-    assert.ok(top.includes(`${day}.${month}.${year.slice(-2)} · 1 match · 1 offer`));
+    assert.ok(top.includes(`${day}.${month}.${year.slice(-2)} · 2 matches · 2 offers`));
     assert.doesNotMatch(top,/REMA:|on offer/);
     assert.match(top,/Refresh prices/);
     assert.doesNotMatch(top,/fallback estimates|Savings vs known/);
     assert.match(details,/fallback estimates/);assert.match(details,/Savings vs known non-offer packs/);
     click('tab','recipes');assert.doesNotMatch(node('#main').innerHTML,/ · Convenience/);
     assert.match(node('#main').innerHTML,/Convenience meals/); // filter stays available
-    click('tab','settings');assert.match(node('#main').innerHTML,/REMA catalogue: 1 ingredient matches for/);
+    click('tab','settings');assert.match(node('#main').innerHTML,/REMA catalogue: 2 ingredient matches for/);
     assert.match(node('#main').innerHTML,/Savings vs known non-offer packs/);
     assert.match(node('#main').innerHTML,/fallback estimates/);
     click('tab','plan');

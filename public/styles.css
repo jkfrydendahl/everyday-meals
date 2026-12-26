@@ -24,6 +24,8 @@ dialog{max-width:calc(100vw - 24px);overflow-x:hidden;overflow-y:auto}
 .today-card .aside-item{align-items:flex-start;gap:12px}
 .today-card .aside-item span{min-width:0;overflow-wrap:anywhere}
 .today-card .aside-item strong{flex:none;white-space:nowrap}
+.today-card .today-ingredient-name{flex:1;min-width:0}
+.today-card .today-ingredient-name .tag{white-space:nowrap;overflow-wrap:normal;vertical-align:middle}
 .today-pantry{margin-top:12px}
 .purchase-part{margin-top:5px;overflow-wrap:anywhere}
 @media(max-width:480px){.history-week{padding:14px}.history-meal{grid-template-columns:minmax(0,1fr);gap:3px}.history-meal span{font-size:11px}}

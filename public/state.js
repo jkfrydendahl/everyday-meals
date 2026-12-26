@@ -1,4 +1,4 @@
-import {defaultSettings,validDate,localDate,archivePlan,generatePlan,inPeriod,swapScheduledMeals,missingRecipeIds,compatiblePrice,recipeRequirements,daysBetween,recipeById} from './planner.js?v=0.6.6';
+import {defaultSettings,validDate,localDate,archivePlan,generatePlan,inPeriod,swapScheduledMeals,missingRecipeIds,compatiblePrice,recipeRequirements,daysBetween,recipeById} from './planner.js?v=0.6.7';
 
 // Schema 1 records remain valid. Newly added fields have non-destructive defaults.
 export function freshState(){
