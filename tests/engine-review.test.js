@@ -192,7 +192,9 @@ test('app renders today, confirms and syncs history clearing, waits for date-val
     assert.ok(html.includes(recipeById('fish-fingers-fries').name));
     assert.doesNotMatch(html,/>Convenience<\/span>/);
     const top=html.split('plan-price-notice')[1].split('</div>')[0],details=html.split('Simple by design')[1];
-    assert.match(top,/REMA: 1 matched ingredient\. 1 on offer\./);
+    const [year,month,day]=localDate(new Date(state.snapshot.fetchedAt)).split('-');
+    assert.ok(top.includes(`${day}.${month}.${year.slice(-2)} · 1 match · 1 offer`));
+    assert.doesNotMatch(top,/REMA:|on offer/);
     assert.match(top,/Refresh prices/);
     assert.doesNotMatch(top,/fallback estimates|Savings vs known/);
     assert.match(details,/fallback estimates/);assert.match(details,/Savings vs known non-offer packs/);
