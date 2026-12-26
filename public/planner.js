@@ -1,5 +1,5 @@
-import { ingredients, recipes } from './recipes.js?v=0.6.0';
-export const PRICE_MAPPING_VERSION=6;
+import { ingredients, recipes } from './recipes.js?v=0.6.1';
+export const PRICE_MAPPING_VERSION=7;
 export const MAX_TOTAL_TIME=120;
 export const defaultSettings = () => {const date=localDate();return {people:4,dinners:7,budget:550,active:30,total:45,date,firstDinnerDate:date,favorite:[],avoided:[]};};
 export function localDate(d=new Date()) {return new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Copenhagen',year:'numeric',month:'2-digit',day:'2-digit'}).format(d)}
@@ -115,7 +115,7 @@ export function normalizeProducts(products,date) {
     }
     // 43047 package photo shows peeled prawns ready to eat after thawing.
     if(String(p.id)==='43047'){
-      if(pack.size!==200||pack.unit!=='g'||p.department?.name!=='Frost'||!/^ekstra store rejer$/i.test(p.name.trim())||!/grønlandske/i.test(p.underline))continue;
+      if(pack.size!==200||pack.unit!=='g'||!/^frost$/i.test(p.department?.name||'')||!/^ekstra store rejer$/i.test(p.name.trim()))continue;
       id='shrimp';
     }
     if(String(p.id)==='43005'){

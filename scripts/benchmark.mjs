@@ -85,5 +85,5 @@ if(baselineDir){
   results.push(run('v0.5.4 original (known incorrect matching)',baseline,recipes,snapshot.offers));
   results.push(run('v0.5.4 corrected (remove two misclassified SKUs)',baseline,recipes,snapshot.offers.filter(o=>!['43005','41600'].includes(current.skuFor(o)))));
 }
-results.push(run('v0.6.0',current,currentRecipes,normalized,true));
+results.push(run('v0.6.1',current,currentRecipes,normalized,true));
 console.log(JSON.stringify({date:snapshot.date,fetchedAt:snapshot.fetchedAt,priceRows:snapshot.offers.length,results},null,2));

@@ -1,4 +1,4 @@
-# Engine review follow-ups — v0.6.0
+# Engine review follow-ups — v0.6.1
 
 This release addresses [issue #1](https://github.com/jkfrydendahl/everyday-meals/issues/1). There are still 250 recipe options, 237 independent meal families and 13 variants. All stored recipe IDs, household keys and schema-1 preferences remain valid. No external service, nutrition tracker, or historical snapshot collection was added.
 
@@ -6,11 +6,11 @@ This release addresses [issue #1](https://github.com/jkfrydendahl/everyday-meals
 
 - [SKU 43005](https://shop.rema1000.dk/varer/frost/fisk-skaldyr/43005-roedspaettefileter) is the generically named frozen 300 g *breaded* plaice, 64% fish. It is not interchangeable gram-for-gram with uncoated fish. Map only the verified name, weight and frozen department to the new breaded plaice group; explicitly breaded generic products also match. Generic frozen plaice with no preparation information fails closed. [SKU 440038](https://shop.rema1000.dk/varer/kod-fisk-fjerkrae/fisk-skaldyr/440038-roedspaettefileter) and [SKU 440066](https://shop.rema1000.dk/varer/kod-fisk-fjerkrae/fisk-skaldyr/440066-danske-roedspaettefileter) are confirmed plain refrigerated fillets. Two existing recipe IDs (the avocado fish burger and rösti fish dinner) now call for 600 g breaded plaice and package-directed preparation. Other plaice recipes still require plain fish.
 - [SKU 41600](https://shop.rema1000.dk/varer/frost/grontsager-frugt-baer/41600-edamame-boenner) is a 300 g pack of soybeans **with pods**. Match it to a new in-pod group; the shelled group now requires explicit shelled/without-pod information. The spring rolls with rice and shrimp/broccoli/rice dinners now use 600 g edamame in pods as a separate side; only the beans are eaten. Other edamame dinners continue to use shelled beans. This is a separate side-dish quantity, not an assumed edible-yield conversion.
-- [SKU 43047](https://shop.rema1000.dk/varer/43047) has a generic prawn name; its package photo shows peeled prawns and describes them as ready to use after thawing. Keep that specific frozen 200 g Greenlandic product compatible with cooked peeled prawns. Other generic large prawns are not assumed to be cooked/peeled; explicitly named cooked and raw products stay separate.
+- [SKU 43047](https://shop.rema1000.dk/varer/43047) has a generic prawn name; its package photo shows peeled prawns and describes them as ready to use after thawing. Keep that specific frozen 200 g Greenlandic product compatible (the verified SKU, name, weight and department are sufficient; the API description does not always contain the marketing text) with cooked peeled prawns. Other generic large prawns are not assumed to be cooked/peeled; explicitly named cooked and raw products stay separate.
 - [SKU 401024](https://shop.rema1000.dk/varer/kod-fisk-fjerkrae/gris/401024-skinke-i-tern) is raw diced ham, not cooked ham. [SKU 404993](https://shop.rema1000.dk/varer/kod-fisk-fjerkrae/kylling/404993-kyllingeinderfilet) is tenderloin cut from chicken breast, a compatible substitution. [SKU 306903](https://shop.rema1000.dk/varer/frugt-gront/kartofler-log/306903-skraelle-kartofler) is raw potatoes for peeling, not pre-cooked potatoes. These reviewed matches remain supported.
 - Compatible cabbage recipes now name and explain pointed, white or red cabbage, with fine slicing and longer cooking as needed. Chicken breast/tenderloin and pork/pork-and-veal alternatives are also named more accurately.
 
-Old cached snapshots are corrected on read for 43005 and 41600 instead of preserving incorrect mappings offline. Price mapping version 6 triggers a refresh. This is a targeted audit of ambiguous products, not a claim that every catalogue product or ingredient label has been verified.
+Old cached snapshots are corrected on read for 43005 and 41600 instead of preserving incorrect mappings offline. Price mapping version 7 triggers a refresh. This is a targeted audit of ambiguous products, not a claim that every catalogue product or ingredient label has been verified.
 
 ## Price minimization and generation
 
@@ -32,7 +32,7 @@ History can be cleared with confirmation, resetting history penalties and syncin
 
 The [one fixed regression fixture](../tests/fixtures/price-review-2026-12-26.json) is the 201 normalized price rows returned by production v0.5.4 on December 26 at 10:37:41 UTC. It contains only public grocery-price data, no household information. It is not used by the app or automatically collected. The comparison uses the identical 30 seeds (1–30), four servings, seven dinners, 550 DKK, 30 min active and 45 min total. The corrected baseline excludes *both* wrongly classified SKUs from the old engine. The revised engine maps both to the appropriate separate grocery groups and recipes. All prices are for this Christmas-period date; results are not a guarantee of other weeks' prices or availability.
 
-| Metric | Original v0.5.4 (invalid matches) | Corrected v0.5.4 | v0.6.0 |
+| Metric | Original v0.5.4 (invalid matches) | Corrected v0.5.4 | v0.6.1 |
 |---|---:|---:|---:|
 | Mean checkout (DKK) | 352.89 | 381.61 | 370.74 |
 | Mean distinct promotional ingredient groups | 9.67 | 9.73 | 8.77 |

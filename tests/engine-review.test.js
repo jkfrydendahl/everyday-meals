@@ -13,7 +13,7 @@ test('verified breaded plaice, shelled edamame and cooked prawn matching fail cl
   const breaded=product(43005,'RØDSPÆTTEFILETER','300 GR. / REMA 1000, DANSKE');
   const plain=product(440038,'RØDSPÆTTEFILETER','400 GR. / REMA 1000','Kød, fisk & fjerkræ');
   const pods=product(41600,'EDAMAME BØNNER','300 GR. / REMA 1000');
-  const shrimp=product(43047,'EKSTRA STORE REJER','200 GR. / REMA 1000, GRØNLANDSKE');
+  const shrimp=product(43047,'EKSTRA STORE REJER','200 GR. / REMA 1000');
   const shelled=product(42,'EDAMAME BØNNER','300 GR. / UDEN BÆLG');
   const result=normalizeProducts([breaded,plain,pods,shrimp,shelled],date);
   assert.deepEqual(result.map(o=>o.ingredientId),['breadedPlaice','plaice','edamamePods','shrimp','edamame']);

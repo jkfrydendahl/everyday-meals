@@ -1,4 +1,4 @@
-const VERSION='0.6.0';
+const VERSION='0.6.1';
 const CACHE='everyday-meals-'+VERSION;
 const ASSETS=['/','/index.html',...['styles.css','app.js','planner.js','state.js','recipes.js'].map(path=>'/'+path+'?v='+VERSION),'/manifest.webmanifest','/icon-192.png','/icon-512.png'];
 // Each release gets its own complete offline shell. Bypass the browser's HTTP cache on install.
