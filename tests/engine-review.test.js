@@ -180,7 +180,9 @@ test('app renders today, confirms and syncs history clearing, waits for date-val
     await settle();
     let todayPanel=node('#main').innerHTML.split('class="aside-card today-card"')[1].split('Simple by design')[0];
     assert.match(todayPanel,/Today’s ingredients/);
-    assert.ok(todayPanel.includes(recipeById('shakshuka').name));
+    assert.ok(!todayPanel.includes(recipeById('shakshuka').name));
+    assert.doesNotMatch(todayPanel,/today-recipe/);
+    assert.match(todayPanel,/servings · quantities needed/);
     assert.ok(!todayPanel.includes(recipeById('fish-fingers-fries').name));
     assert.match(todayPanel,/Open shopping list/);
     const html=node('#main').innerHTML;

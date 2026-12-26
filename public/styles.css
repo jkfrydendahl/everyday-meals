@@ -21,7 +21,6 @@ dialog{max-width:calc(100vw - 24px);overflow-x:hidden;overflow-y:auto}
 .history-meal{display:grid;grid-template-columns:86px minmax(0,1fr);gap:10px;padding:8px 0;border-bottom:1px solid var(--line);font-size:13px}
 .history-meal:last-child{border-bottom:0}
 .history-meal span{color:var(--muted)}
-.today-recipe{font-size:16px;margin:6px 0}
 .today-card .aside-item{align-items:flex-start;gap:12px}
 .today-card .aside-item span{min-width:0;overflow-wrap:anywhere}
 .today-card .aside-item strong{flex:none;white-space:nowrap}
