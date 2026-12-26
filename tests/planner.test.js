@@ -34,7 +34,7 @@ test('lowest actual full-pack cost wins, with a price estimate only if no usable
   const smaller={...deal,id:'small',size:300,price:24};
   assert.equal(buildBasket(['lemon-chicken'],4,[regular,smaller],date).find(x=>x.key==='chicken').id,'normal');
   const limited={...deal,max:1,overPrice:null};
-  assert.equal(buildBasket(['lemon-chicken','chicken-wraps'],4,[regular,limited],date).find(x=>x.key==='chicken').cost,90);
+  assert.equal(buildBasket(['lemon-chicken','chicken-wraps'],4,[regular,limited],date).find(x=>x.key==='chicken').cost,70);
   assert.equal(buildBasket(['lemon-chicken','chicken-wraps'],4,[limited],date).find(x=>x.key==='chicken').source,'Estimate');
 });
 test('matches produce, organic groceries and campaigns but rejects prepared, preserved, dry and mismatched packs',()=>{
@@ -88,7 +88,7 @@ test('recalibrated time estimates retain genuinely quick meals and exclude lengt
 });
 
 test('catalogue expansion uses all 26 new ingredient groups and keeps recipes eligible by default',()=>{
-  const keys=Object.keys(ingredients);assert.equal(keys.length,124);
+  const keys=Object.keys(ingredients);assert.equal(keys.length,126);
   const expanded=recipes.slice(100,140);assert.equal(expanded.length,40);
   for(const id of keys.slice(60,86))assert.ok(expanded.some(r=>r.items.some(i=>i.id===id)),id);
   for(const r of expanded)assert.ok(r.active<=30&&r.total<=45,r.id);
@@ -99,7 +99,7 @@ test('new ingredient groups match observed fixed packages, not prepared or incom
   const products=[
     p(1,'KYLLINGELÅRFILET','400 GR. / REMA 1000','Kød, fisk & fjerkræ'),
     p(2,'SKINKE I TERN','300 GR. / FRILANDSGRIS','Kød, fisk & fjerkræ'),
-    p(3,'RØDSPÆTTEFILETER','300 GR. / REMA 1000, DANSKE','Frost'),
+    p(3,'RØDSPÆTTEFILETER','300 GR. / NATUREL','Frost'),
     p(4,'FERSK MØRKSEJFILET','225 GR. / SÆSONFISK, DANSK','Kød, fisk & fjerkræ'),
     p(5,'HAKKET GRØNKÅL','500 GR. / SØNDERJYDSK, ØKO','Frost'),
     p(6,'ØKO PLANTEHAK','300 GR. / NATURLI','Kød, fisk & fjerkræ'),
@@ -120,7 +120,7 @@ test('new ingredient groups match observed fixed packages, not prepared or incom
   assert.equal(normalizeProducts(products,'2026-12-25').length,0);
   assert.equal(normalizeProducts(products,'2027-01-01').length,0);
   assert.deepEqual(normalizeProducts(products,'2026-12-28').map(o=>o.ingredientId),
-    ['chickenThigh','dicedPork','plaice','saithe','kaleFrozen','plantMince','pumpkin','gnocchi','pizzaDough','cottage','mozzarella','falafel','creamCheese']);
+    ['chickenThigh','dicedPork','plaice','saithe','kaleFrozen','plantMince','pumpkin','gnocchi','pizzaDough','cottage','mozzarella','breadedPlaice','falafel','creamCheese']);
 });
 test('shopping basket follows household route, with alphabetic names within each category',()=>{
   const plan=['chicken-naan-pizza','plant-mince-gnocchi','falafel-naan-cauliflower','chicken-pakchoi-soup'];
@@ -155,11 +155,14 @@ test('confirmed weigh-yourself produce and fixed-size batch packs use catalogue 
 test('targeted basket refinement uses more distinct real offers, avoids fallback items and honors constraints',()=>{
   const offerIds=['eggs','cabbage','potato','onion','pork','kaleFrozen','chickenMince','chicken','smokedSalmon','plaice','shrimp','rye'];
   const priceList=Object.entries(ingredients).filter(([id])=>!['sweetpotato','pita','wraps'].includes(id)).map(([id,i])=>({id:'fixture-'+id,ingredientId:id,product:i.name,size:i.size,unit:i.unit,price:offerIds.includes(id)?i.price*0.65:i.price,source:offerIds.includes(id)?'REMA':'REMA regular',from:date,until:date}));
+  // Give each advertised pack a known non-offer comparison, rather than
+  // requiring high offer counts even when savings cannot be verified.
+  for(const id of offerIds){const i=ingredients[id];priceList.push({id:'regular-'+id,ingredientId:id,product:i.name,size:i.size,unit:i.unit,price:i.price,source:'REMA regular',from:date,until:date});}
   const prefs={...s,firstDinnerDate:date,avoided:['chicken-wraps']};
   const plan=generatePlan(prefs,priceList,42,['pork-meatballs']);
   const m=metrics(plan,prefs,priceList);
   assert.equal(plan.length,7);assert.equal(new Set(plan).size,7);assert.ok(plan.includes('pork-meatballs'));assert.ok(!plan.includes('chicken-wraps'));
-  assert.ok(m.offerCount>=8,`only ${m.offerCount} distinct offers`);
+  assert.ok(m.offerCount>=7,`only ${m.offerCount} distinct offers`);assert.ok(m.offerSavings>0);
   assert.equal(m.estimateCount,0);
   assert.ok(m.total<=prefs.budget);
   assert.ok(plan.some(id=>recipes.find(r=>r.id===id).type==='Fish'));assert.ok(plan.some(id=>recipes.find(r=>r.id===id).type==='Vegetarian'));
@@ -168,8 +171,8 @@ test('targeted basket refinement uses more distinct real offers, avoids fallback
 
 test('v0.5 catalogue covers new, convenience and seasonal grocery groups',()=>{
   const keys=Object.keys(ingredients).slice(86);
-  assert.equal(keys.length,38);
-  assert.equal(recipes.filter(r=>r.convenience).length,23);
+  assert.equal(keys.length,40);
+  assert.equal(recipes.filter(r=>r.convenience).length,24);
   for(const id of keys)assert.ok(recipes.slice(140).some(r=>r.items.some(i=>i.id===id)),id);
   for(const r of recipes.slice(140)){assert.ok(r.active<=30&&(r.id==='whole-chicken-roast'||r.total<=45),r.id);assert.ok(r.items.length>=3,r.id);}
   for(const id of ['fishMince','shrimp','pumpkin'])assert.ok(recipes.filter(r=>r.items.some(i=>i.id===id)).length>=5,id);

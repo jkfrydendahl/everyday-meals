@@ -5,7 +5,7 @@
   <meta name="theme-color" content="#234c38"><meta name="description" content="A simple family meal plan and shopping list built around REMA 1000 offers.">
   <meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Everyday Meals"><meta name="apple-mobile-web-app-status-bar-style" content="default">
   <link rel="manifest" href="/manifest.webmanifest"><link rel="apple-touch-icon" href="/icon-192.png"><link rel="icon" href="/icon-192.png">
-  <title>Everyday Meals</title><link rel="stylesheet" href="/styles.css?v=0.5.4">
+  <title>Everyday Meals</title><link rel="stylesheet" href="/styles.css?v=0.6.0">
 </head>
 <body>
   <header class="top"><div class="top-inner"><a href="#plan" class="brand" aria-label="Everyday Meals home"><span class="brand-mark" aria-hidden="true">em</span><span>Everyday<span class="brand-light"> Meals</span></span></a><button type="button" class="sync-pill" id="sync-pill" data-act="tab" data-value="settings"><span class="status-dot"></span><span id="sync-text">On this device</span></button></div></header>
@@ -16,8 +16,8 @@
     <button data-act="tab" data-value="recipes"><svg class="nav-icon" aria-hidden="true" focusable="false" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20.8 8.6c0 3.8-8.8 9.4-8.8 9.4S3.2 12.4 3.2 8.6a4.5 4.5 0 0 1 8.8-1.3 4.5 4.5 0 0 1 8.8 1.3Z"/></svg>Recipes</button>
     <button data-act="tab" data-value="settings"><svg class="nav-icon" aria-hidden="true" focusable="false" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m9.2 3-.8 2.4-2 .9L4 5.2 2.7 7.5l1.7 1.8v2.4l-1.7 1.8L4 15.8l2.4-1.1 2 .9.8 2.4h2.6l.8-2.4 2-.9 2.4 1.1 1.3-2.3-1.7-1.8V9.3l1.7-1.8-1.3-2.3-2.4 1.1-2-.9-.8-2.4Z" transform="translate(1.5 1.5)"/><circle cx="12" cy="12" r="3"/></svg>Settings</button>
   </div></nav>
-  <dialog id="modal"><div class="modal-content" id="modal-content"></div></dialog>
+  <dialog id="modal" aria-labelledby="modal-title"><div class="modal-content" id="modal-content"></div></dialog>
   <div id="toast" role="status" aria-live="polite"></div>
-  <script type="module" src="/app.js?v=0.5.4"></script>
+  <script type="module" src="/app.js?v=0.6.0"></script>
 </body>
 </html>
