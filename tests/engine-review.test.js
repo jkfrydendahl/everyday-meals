@@ -264,6 +264,33 @@ test('app renders today, confirms and syncs history clearing, waits for date-val
     assert.deepEqual(shared,afterSwap);assert.equal(node('#modal').open,false);
     assert.match(node('#main').innerHTML,/Some planned meals exceed your time limits/);
     click('tab','shopping');assert.ok(node('#main').innerHTML.includes(ingredients.wholeChicken.name));
+    // Regenerate keeps dates, pins and history. New plan defaults to today and saves chosen dates.
+    click('tab','plan');assert.match(node('#main').innerHTML,/>Regenerate<\/button>/);
+    assert.match(node('#main').innerHTML,/>New plan<\/button>/);
+    click('regenerate');await settle();
+    const regenerated=read();
+    assert.deepEqual(regenerated.settings,afterSwap.settings);
+    assert.deepEqual(regenerated.history,afterSwap.history);
+    assert.deepEqual(regenerated.pinned,afterSwap.pinned);
+    assert.ok(regenerated.pinned.every(id=>regenerated.plan.includes(id)));
+    click('new-plan');const newPlanModal=node('#modal-content').innerHTML;
+    assert.equal((newPlanModal.match(new RegExp('value="'+today+'"','g'))||[]).length,2);
+    assert.match(newPlanModal,/including any remaining dinners/);
+    click('close');assert.deepEqual(read(),regenerated);
+    click('new-plan');formValues={date:today,firstDinnerDate:tomorrow};
+    handlers.submit({target:{id:'new-plan-form'},preventDefault(){}});await settle();
+    assert.deepEqual(read(),regenerated);
+    const newSnapshot=await resolvePrices(today);
+    const newPlan=read();
+    assert.equal(newPlan.settings.date,today);assert.equal(newPlan.settings.firstDinnerDate,tomorrow);
+    assert.deepEqual(newPlan.snapshot,newSnapshot);
+    assert.deepEqual(newPlan.history[0],{startDate:regenerated.settings.firstDinnerDate,recipes:regenerated.plan});
+    assert.deepEqual(newPlan.pinned,[]);assert.deepEqual(newPlan.checked,[]);assert.deepEqual(newPlan.onHand,[]);
+    assert.deepEqual(shared,newPlan);
+    click('tab','settings');const settingsHtml=node('#main').innerHTML;
+    assert.match(settingsHtml,new RegExp('name="date" value="'+today+'"'));
+    assert.match(settingsHtml,new RegExp('name="firstDinnerDate" value="'+tomorrow+'"'));
+
 
   }finally{
     for(const [name,descriptor] of Object.entries(old)){if(descriptor)Object.defineProperty(globalThis,name,descriptor);else delete globalThis[name];}

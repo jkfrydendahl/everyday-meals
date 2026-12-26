@@ -1,4 +1,4 @@
-import {defaultSettings,validDate,localDate,addDays,archivePlan,generatePlan,inPeriod,swapScheduledMeals,missingRecipeIds,compatiblePrice,recipeRequirements,daysBetween,recipeById} from './planner.js?v=0.6.5';
+import {defaultSettings,validDate,localDate,archivePlan,generatePlan,inPeriod,swapScheduledMeals,missingRecipeIds,compatiblePrice,recipeRequirements,daysBetween,recipeById} from './planner.js?v=0.6.6';
 
 // Schema 1 records remain valid. Newly added fields have non-destructive defaults.
 export function freshState(){
@@ -20,19 +20,12 @@ export function validateScheduleDates(date,firstDinnerDate){
   if(!validDate(date)||!validDate(firstDinnerDate))throw Error('Choose valid shopping and dinner dates.');
   if(date>firstDinnerDate)throw Error('The shopping date must be on or before the first dinner.');
 }
-export function nextWeekDates(state,today=localDate()){
-  const start=addDays(state.settings.firstDinnerDate,7);
-  const firstDinnerDate=start>today?start:today;
-  const nextShopping=addDays(state.settings.date,7),shopping=nextShopping>today?nextShopping:today;
-  return {date:shopping>firstDinnerDate?firstDinnerDate:shopping,firstDinnerDate};
+// A new plan starts today by default, independent of the previous schedule.
+export function newPlanDates(today=localDate()){
+  return {date:today,firstDinnerDate:today};
 }
-export function validateNextWeek(state,dates){
+export function startNewPlan(state,dates,snapshot=null,seed=Date.now()){
   validateScheduleDates(dates.date,dates.firstDinnerDate);
-  if(!state.plan.length)throw Error('Generate your first meal plan before starting a new week.');
-  if(dates.firstDinnerDate<=addDays(state.settings.firstDinnerDate,state.plan.length-1))throw Error('The next plan must start after your current scheduled dinners.');
-}
-export function advanceWeek(state,dates,snapshot=null,seed=Date.now()){
-  validateNextWeek(state,dates);
   const settings={...state.settings,...dates};
   const history=archivePlan(state.history, state.settings.firstDinnerDate,state.plan);
   const nextSnapshot=snapshot??state.snapshot;

@@ -1,4 +1,4 @@
-import { ingredients, recipes } from './recipes.js?v=0.6.5';
+import { ingredients, recipes } from './recipes.js?v=0.6.6';
 export const PRICE_MAPPING_VERSION=7;
 export const MAX_TOTAL_TIME=120;
 export const defaultSettings = () => {const date=localDate();return {people:4,dinners:7,budget:550,active:30,total:45,date,firstDinnerDate:date,favorite:[],avoided:[]};};
@@ -343,7 +343,7 @@ export function generatePlan(s,offers=[],seed=Date.now(),locked=[],history=[]){
   const rng=mulberry32(seed>>>0),recent=recentMealWeights(history,s.firstDinnerDate||s.date),evaluate=makeEvaluator(s,offers,recent);
   const free=list.map(r=>r.id).filter(id=>!fixed.some(x=>recipeFamily(x)===recipeFamily(id)));
   // Seed the search with several different candidates; the basket score selects the most promising.
-  // Stable per-recipe variation keeps "Generate week" useful without drowning out the score.
+  // Stable per-recipe variation keeps "Regenerate" useful without drowning out the score.
   const variation=new Map(free.map(id=>[id,rng()*28]));
   const score=ids=>evaluate(ids)+ids.reduce((a,id)=>a+(variation.get(id)||0),0);
   const starters=[];

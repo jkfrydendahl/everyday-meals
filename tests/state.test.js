@@ -2,7 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {recipes} from '../public/recipes.js';
 import {addDays,daysBetween,archivePlan,recentMealWeights,generatePlan,metrics,alternatives,HISTORY_LIMIT,recipeFamily} from '../public/planner.js';
-import {freshState,upgradeState,nextWeekDates,validateScheduleDates,validateNextWeek,advanceWeek,availablePrices,moveDinner} from '../public/state.js';
+import {freshState,upgradeState,newPlanDates,validateScheduleDates,startNewPlan,availablePrices,moveDinner} from '../public/state.js';
 
 const plan=['lemon-chicken','chicken-wraps','pork-tacos','tuna-pasta','chickpea-curry'];
 const state=()=>({...freshState(),settings:{...freshState().settings,dinners:5,date:'2026-12-25',firstDinnerDate:'2026-12-27'},plan:[...plan],pinned:['lemon-chicken'],checked:['chicken'],onHand:['rice']});
@@ -62,23 +62,32 @@ test('history recency measures each scheduled dinner date, with stronger penalty
   assert.equal(recent.get('pork-tacos'),48);
   assert.equal(recent.has('chickpea-curry'),false);assert.equal(recent.has('chicken-wraps'),false);
 });
-test('start next week archives the old plan and resets only week-specific selections',()=>{
+test('new plan archives the old plan and resets only plan-specific selections',()=>{
   const before=state();const original=structuredClone(before);
-  const dates=nextWeekDates(before,'2026-12-25');
-  assert.deepEqual(dates,{date:'2027-01-01',firstDinnerDate:'2027-01-03'});
+  assert.deepEqual(newPlanDates('2026-12-25'),{date:'2026-12-25',firstDinnerDate:'2026-12-25'});
+  const dates={date:'2027-01-01',firstDinnerDate:'2027-01-03'};
   const snapshot={date:dates.date,offers:[],fetchedAt:'2026-12-25T18:00:00Z',catalogueMode:'full'};
-  const after=advanceWeek(before,dates,snapshot,42);
+  const after=startNewPlan(before,dates,snapshot,42);
   assert.deepEqual(before,original);
   assert.equal(after.history.length,1);assert.deepEqual(after.history[0],{startDate:'2026-12-27',recipes:plan});
   assert.equal(after.plan.length,5);assert.deepEqual(after.pinned,[]);assert.deepEqual(after.checked,[]);assert.deepEqual(after.onHand,[]);
   assert.equal(after.settings.date,'2027-01-01');assert.equal(after.settings.firstDinnerDate,'2027-01-03');
   assert.deepEqual(after.snapshot,snapshot);
   assert.ok(after.plan.every(id=>!plan.includes(id)));
-  assert.throws(()=>validateNextWeek(before,{date:'2026-12-28',firstDinnerDate:'2026-12-29'}));
+  assert.throws(()=>startNewPlan(before,{date:'2026-12-29',firstDinnerDate:'2026-12-28'}));
 });
-test('offline next week retains valid cached prices and never requires a live catalogue',()=>{
+test('new plan can replace an ongoing or future schedule, or start with no previous plan',()=>{
+  const before=state(),dates=newPlanDates('2026-12-28');
+  const after=startNewPlan(before,dates,null,42);
+  assert.deepEqual(after.history,[{startDate:before.settings.firstDinnerDate,recipes:before.plan}]);
+  assert.equal(after.settings.date,dates.date);assert.equal(after.settings.firstDinnerDate,dates.firstDinnerDate);
+  assert.equal(after.plan.length,before.settings.dinners);
+  const fresh=startNewPlan(freshState(),dates,null,42);
+  assert.deepEqual(fresh.history,[]);assert.equal(fresh.plan.length,fresh.settings.dinners);
+});
+test('offline new plan retains valid cached prices and never requires a live catalogue',()=>{
   const before=state();const oldSnapshot={date:'2026-12-25',offers:[],fetchedAt:'2026-12-25T18:00:00Z',catalogueMode:'full'};before.snapshot=oldSnapshot;
-  const after=advanceWeek(before,{date:'2027-01-01',firstDinnerDate:'2027-01-03'},null,2);
+  const after=startNewPlan(before,{date:'2027-01-01',firstDinnerDate:'2027-01-03'},null,2);
   assert.equal(after.snapshot,oldSnapshot);assert.equal(after.plan.length,5);
 });
 test('previous recipes are discouraged, not prohibited when constraints leave few choices or a dinner is pinned',()=>{
